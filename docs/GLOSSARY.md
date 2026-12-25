@@ -20,3 +20,8 @@
 | **Stale Test** | An active test case whose `req_versions[REQ-###]` is older than the requirement's current `version`. |
 | **TC Pass Rate %** | Percentage of active non-quarantined test cases whose latest aggregated result is `pass`. |
 | **Verified Requirement %** | Percentage of active requirements whose rollup status is `pass`. |
+| **Flip Rate %** | Number of outcome transitions (`pass↔fail`) divided by `(executed_runs - 1) × 100` across repeated runs of a test. |
+| **Failure Cluster** | Normalized error message grouping across repeated failures (timestamps, UUIDs, large numbers redacted to placeholders). |
+| **Baseline Finding** | Pre-existing acknowledged security finding (`status: "baseline"`) excluded from *new* Critical/High gates until resolved or reviewed. |
+| **SARIF** | Static Analysis Results Interchange Format (2.1.0 JSON) emitted by Semgrep, CodeQL, Trivy, and gitleaks. |
+| **STRIDE** | Lightweight threat modeling mnemonic: Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege. |

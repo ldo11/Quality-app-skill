@@ -41,3 +41,18 @@ Use traceability-matrix to generate a deterministic, zero-CDN quality/traceabili
 ```text
 Use ci-cd-test-execution to add a GitHub Actions workflow (or Azure Pipelines YAML) that executes tests with sharding, generates and uploads traceability-matrix.html with always(), enforces quality.py gates, uses minimal permissions, and includes PR gate + nightly schedule triggers. Parse-check the YAML before finishing.
 ```
+
+## 7. Security Code Scanning (v1.1)
+```text
+Use security-code-scanning to run STRIDE threat modeling, available SAST/SCA/secret/container scanners (skip unavailable tools honestly), and manual CWE/OWASP auditing. Write redacted findings into quality/security-findings.json and quality/security-report.md, add [REQ-###][TC-###] regression tests for fixed Critical/High items, and verify quality.py validate and gates pass. Never quote secrets or scan unauthorized targets.
+```
+
+## 8. Performance & Load Testing (v1.1)
+```text
+Use performance-load-testing to model the workload, create a capped k6 smoke test (plus JMeter template if needed) with MAX_VUS/duration caps and abortOnFail targeting localhost or an explicitly authorized staging URL, record metrics in quality/perf-results.json, diagnose bottlenecks using the 7-layer playbook, and enforce quality.py gates.
+```
+
+## 9. Flaky Test Detection & Resolution (v1.1)
+```text
+Use flaky-test-management to run `quality.py flaky` across repeated JUnit XML runs, rank tests by flip rate and failure cluster, distinguish intermittent product bugs from test flakiness, apply deterministic fixes (no retry masking), or time-box quarantine with owner + issue + 14-day review-by.
+```

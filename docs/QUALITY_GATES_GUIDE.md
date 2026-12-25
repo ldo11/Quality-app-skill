@@ -40,3 +40,17 @@
 - **Quarantined exclusion**: quarantined TCs do not penalize `tc_pass_rate_pct` or `max_failed_tests`, but are strictly capped by `max_quarantined_tests`.
 - **Deprecated exclusion**: `deprecated` REQs and TCs are excluded from active coverage and pass-rate denominators.
 - **Machine-readable output**: pass `--format json` to integrate with PR comment bots or release checklists.
+
+## v1.1 Optional Security, Performance & Flaky Gates
+
+| Field | Default | Rule |
+|---|---|---|
+| `max_new_critical_security` | `0` | Blocks new (`status: "open"`) Critical findings |
+| `max_new_high_security` | `0` | Blocks new (`status: "open"`) High findings |
+| `max_open_medium_security` | *(advisory)* | Optional cap on open Medium findings (Decision 3A) |
+| `require_regression_tc_for_fixed_security` | `false` | Requires passing `regression_tc_id` on fixed Crit/High |
+| `max_perf_p95_ms` / `max_perf_p99_ms` | *(unset)* | Latency ceiling across perf runs |
+| `max_perf_error_rate_pct` / `min_perf_rps` | *(unset)* | Error rate cap / throughput floor |
+| `max_perf_latency_regression_pct` | *(unset)* | Max % p95 increase vs `baseline.p95_ms` |
+| `fail_on_perf_threshold_breach` | `true` | Fails if any perf run breaches its own `thresholds` |
+| `max_flaky_tests` / `max_flaky_rate_pct` | *(unset)* | Caps flaky tests detected from `quality/flaky-history/` |

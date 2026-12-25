@@ -23,3 +23,12 @@ No. Default mode is strictly **read-only**. It writes findings with severity and
 
 ### Does this work on Windows?
 Yes. Use `tools/install.ps1` (PowerShell wrapper around `tools/install.py`) and run `python tools/quality.py ...` normally.
+
+### Does security scanning guarantee zero vulnerabilities?
+No. Automated scanning (`semgrep`, `codeql`, `gitleaks`, `trivy`, `zap-baseline`) and manual audits reduce risk substantially, but they cannot guarantee finding every vulnerability. Always combine them with threat modeling and regression tests.
+
+### Why did `quality.py flaky` report zero flaky tests on a single run?
+Flaky detection mathematically requires **repeated run history** (≥2 executions per test, ideally ≥3–5). A single green run proves nothing about stability.
+
+### Is `examples/demo-app/server.py` safe to expose publicly?
+No. It is a minimal loopback-only (`127.0.0.1`) demo target solely for running local/CI `k6` smoke tests safely.
