@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites name="broken-suite" tests="3" failures="1" errors="0" skipped="0">
+  <testsuite name="broken" tests="3" failures="1" errors="0" skipped="0" time="0.50">
+    <testcase classname="broken.unit" name="[REQ-001][TC-001] valid test that fails" time="0.20">
+      <failure message="boom &lt;script&gt;alert(1)&lt;/script&gt;">AssertionError: expected ok</failure>
+    </testcase>
+    <testcase classname="broken.untagged" name="some_untagged_test_without_ids" time="0.10" />
+    <testcase classname="broken.orphan" name="[REQ-999][TC-999] unknown requirement and test case" time="0.20" />
+  </testsuite>
+</testsuites>

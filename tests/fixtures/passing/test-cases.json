@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "GET /health returns HTTP 200",
+      "req_ids": ["REQ-001"],
+      "req_versions": { "REQ-001": 1 },
+      "level": "integration",
+      "test_type": "contract",
+      "technique": "use-case",
+      "risk_priority": "P0",
+      "automation_status": "automated",
+      "steps": ["Send GET /health"],
+      "expected_result": "HTTP 200 with status ok"
+    },
+    {
+      "id": "TC-002",
+      "title": "Malformed JSON returns HTTP 400",
+      "req_ids": ["REQ-002"],
+      "req_versions": { "REQ-002": 1 },
+      "level": "integration",
+      "test_type": "security",
+      "technique": "error-guessing",
+      "risk_priority": "P1",
+      "automation_status": "automated",
+      "steps": ["Send POST /api/tasks with truncated JSON"],
+      "expected_result": "HTTP 400 with clean error message"
+    }
+  ]
+}

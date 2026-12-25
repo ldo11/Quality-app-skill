@@ -1,7 +1,15 @@
-"""Unit tests for Quality-app-skill tools, skills, schemas, and templates."""
+"""Comprehensive unit tests for Quality-app-skill tools, skills, schemas, and templates.
+
+Run normally:
+    python3 -m unittest discover -s tests -v
+
+Run and emit real JUnit XML for dogfooding quality/results/unittest-junit.xml:
+    python3 tests/test_quality.py --junit-out quality/results/unittest-junit.xml
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
 import py_compile
 import re
@@ -19,6 +27,10 @@ QUALITY_PY = TOOLS_DIR / "quality.py"
 INSTALL_PY = TOOLS_DIR / "install.py"
 SKILLS_DIR = ROOT / "skills"
 FIXTURES_DIR = ROOT / "tests" / "fixtures"
+DEMO_DIR = ROOT / "examples" / "demo-app" / "quality"
+
+sys.path.insert(0, str(TOOLS_DIR))
+import quality as qmod  # noqa: E402
 
 REQUIRED_SKILL_SECTIONS = (
     "## Inputs",
@@ -53,10 +65,21 @@ def run_cli(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def trace(req_id: str, tc_id: str):
+    """Decorator attaching dogfooding REQ/TC identifiers for JUnit XML emission."""
+
+    def decorator(fn):
+        fn._trace = (req_id, tc_id)
+        return fn
+
+    return decorator
+
+
 class TestSkillsAndLinks(unittest.TestCase):
+    @trace("REQ-001", "TC-001")
     def test_all_skills_have_valid_frontmatter_sections_and_links(self) -> None:
         skill_dirs = sorted(p for p in SKILLS_DIR.iterdir() if p.is_dir())
-        self.assertGreaterEqual(len(skill_dirs), 2)
+        self.assertEqual(len(skill_dirs), 7, f"Expected 7 skills, found {[p.name for p in skill_dirs]}")
         for sdir in skill_dirs:
             skill_md = sdir / "SKILL.md"
             self.assertTrue(skill_md.is_file(), f"Missing {skill_md}")
@@ -82,6 +105,7 @@ class TestValidateCLI(unittest.TestCase):
         self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
         self.assertIn("[PASS]", res.stdout)
 
+    @trace("REQ-002", "TC-002")
     def test_validate_valid_fixture_json_format(self) -> None:
         res = run_cli(QUALITY_PY, "validate", str(FIXTURES_DIR / "valid"), "--format", "json")
         self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
@@ -90,23 +114,357 @@ class TestValidateCLI(unittest.TestCase):
         self.assertEqual(payload["requirements_count"], 2)
         self.assertEqual(payload["test_cases_count"], 2)
 
+    @trace("REQ-002", "TC-004")
     def test_validate_broken_fixture_fails_with_orphans(self) -> None:
         res = run_cli(QUALITY_PY, "validate", str(FIXTURES_DIR / "broken"))
         self.assertEqual(res.returncode, 1, msg=res.stdout + res.stderr)
         self.assertIn("REQ-002", res.stdout)
         self.assertIn("REQ-999", res.stdout)
+        self.assertIn("untagged", res.stdout)
+
+    def test_validate_demo_app_passes_with_zero_orphans(self) -> None:
+        res = run_cli(QUALITY_PY, "validate", str(DEMO_DIR), "--format", "json")
+        self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["orphan_requirements"], [])
+        self.assertEqual(data["orphan_tests"], [])
+        self.assertEqual(data["stale_test_cases"], ["TC-012"])
+        self.assertEqual(data["metrics"]["active_requirements"], 11)
+        self.assertEqual(data["metrics"]["total_requirements"], 12)
+        self.assertEqual(data["metrics"]["total_test_cases"], 25)
+        self.assertGreater(data["metrics"]["failed_tests"], 0)
+        self.assertGreater(data["metrics"]["blocked_tests"], 0)
+        self.assertGreater(data["metrics"]["not_run_tests"], 0)
 
     def test_validate_missing_dir_exits_3(self) -> None:
         res = run_cli(QUALITY_PY, "validate", str(FIXTURES_DIR / "does-not-exist"))
         self.assertEqual(res.returncode, 3, msg=res.stdout + res.stderr)
 
+    @trace("REQ-006", "TC-011")
     def test_help_flag_works_on_root_and_subcommands(self) -> None:
         for args in (("--help",), ("validate", "--help"), ("matrix", "--help"), ("gates", "--help")):
             res = run_cli(QUALITY_PY, *args)
             self.assertEqual(res.returncode, 0, msg=f"Failed for {args}: {res.stderr}")
+        missing = run_cli(QUALITY_PY, "validate", str(FIXTURES_DIR / "missing-dir"))
+        self.assertEqual(missing.returncode, 3)
+
+
+class TestEdgeCases(unittest.TestCase):
+    @trace("REQ-002", "TC-003")
+    def test_malformed_json_and_duplicate_ids_and_conditional_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            # 1. Malformed JSON
+            (qdir / "requirements.json").write_text("{bad json", encoding="utf-8")
+            (qdir / "test-cases.json").write_text('{"schema_version":"1.0","test_cases":[]}', encoding="utf-8")
+            res = run_cli(QUALITY_PY, "validate", str(qdir))
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("malformed JSON", res.stdout)
+
+            # 2. Duplicate IDs + missing nfr_category + self depends_on + missing quarantine_reason
+            req_payload = {
+                "schema_version": "1.0",
+                "project": "EdgeApp",
+                "requirements": [
+                    {
+                        "id": "REQ-001",
+                        "title": "NFR without category",
+                        "type": "nfr",
+                        "description": "Missing required nfr_category field.",
+                        "status": "approved",
+                        "priority": "Must",
+                        "acceptance_criteria": [{"given": "g1a", "when": "w1a", "then": "t1a"}],
+                        "owner": "qa",
+                        "source": "spec",
+                        "version": 1,
+                        "depends_on": ["REQ-001"],
+                    },
+                    {
+                        "id": "REQ-001",
+                        "title": "Duplicate ID requirement",
+                        "type": "functional",
+                        "description": "Shares REQ-001 ID which must fail.",
+                        "status": "approved",
+                        "priority": "Should",
+                        "acceptance_criteria": [{"given": "g1a", "when": "w1a", "then": "t1a"}],
+                        "owner": "qa",
+                        "source": "spec",
+                        "version": 1,
+                    },
+                ],
+            }
+            tc_payload = {
+                "schema_version": "1.0",
+                "test_cases": [
+                    {
+                        "id": "TC-001",
+                        "title": "Quarantined without reason",
+                        "req_ids": ["REQ-001"],
+                        "level": "unit",
+                        "test_type": "functional",
+                        "technique": "error-guessing",
+                        "risk_priority": "P0",
+                        "automation_status": "quarantined",
+                        "steps": ["Run test"],
+                        "expected_result": "Fails validation without quarantine_reason",
+                    },
+                    {
+                        "id": "TC-001",
+                        "title": "Duplicate TC ID",
+                        "req_ids": ["REQ-001"],
+                        "level": "unit",
+                        "test_type": "functional",
+                        "technique": "error-guessing",
+                        "risk_priority": "P1",
+                        "automation_status": "automated",
+                        "steps": ["Run test"],
+                        "expected_result": "Fails duplicate check",
+                    },
+                ],
+            }
+            (qdir / "requirements.json").write_text(json.dumps(req_payload), encoding="utf-8")
+            (qdir / "test-cases.json").write_text(json.dumps(tc_payload), encoding="utf-8")
+            res = run_cli(QUALITY_PY, "validate", str(qdir))
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("duplicate requirement ID 'REQ-001'", res.stdout)
+            self.assertIn("missing 'nfr_category'", res.stdout)
+            self.assertIn("cannot list itself in depends_on", res.stdout)
+            self.assertIn("duplicate test case ID 'TC-001'", res.stdout)
+            self.assertIn("missing 'quarantine_reason'", res.stdout)
+
+    @trace("REQ-002", "TC-005")
+    def test_stale_test_detection_and_allow_orphans(self) -> None:
+        res_strict = run_cli(QUALITY_PY, "validate", str(FIXTURES_DIR / "broken"), "--format", "json")
+        self.assertEqual(res_strict.returncode, 1)
+        res_allow = run_cli(QUALITY_PY, "validate", str(FIXTURES_DIR / "broken"), "--allow-orphans", "--format", "json")
+        # Unknown REQ-999 in test-cases.json is still a hard schema/integrity error,
+        # while orphan REQ-002 and untagged JUnit become warnings.
+        payload = json.loads(res_allow.stdout)
+        self.assertTrue(any("ORPHAN REQUIREMENT: REQ-002" in w for w in payload["warnings"]))
+        self.assertTrue(any("ORPHAN TEST RESULT" in w for w in payload["warnings"]))
+
+        demo_res = run_cli(QUALITY_PY, "validate", str(DEMO_DIR), "--format", "json")
+        demo_payload = json.loads(demo_res.stdout)
+        self.assertIn("TC-012", demo_payload["stale_test_cases"])
+
+    @trace("REQ-003", "TC-006")
+    def test_junit_variants_and_worst_case_aggregation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = Path(tmp) / "results"
+            rdir.mkdir()
+            (rdir / "a.xml").write_text(
+                """<?xml version="1.0"?>
+<testsuite name="[REQ-001] suite-level-tag">
+  <testcase classname="c" name="[TC-001] row 1" time="0.10" />
+  <testcase classname="c" name="[TC-001] row 2" time="0.20">
+    <error message="boom error">Traceback</error>
+  </testcase>
+  <testcase classname="c" name="prop_blocked" time="0.00">
+    <properties>
+      <property name="req_ids" value="REQ-002" />
+      <property name="tc_id" value="TC-002" />
+    </properties>
+    <skipped type="Skip" message="Blocked by sandbox" />
+  </testcase>
+  <testcase classname="c" name="[REQ-003][TC-003] plain skip" time="0.00">
+    <skipped message="Manual only" />
+  </testcase>
+</testsuite>""",
+                encoding="utf-8",
+            )
+            records, errs = qmod.ingest_results(rdir)
+            self.assertEqual(errs, [])
+            self.assertEqual(len(records), 4)
+            self.assertEqual(records[0]["req_ids"], ["REQ-001"])
+            self.assertEqual(records[0]["status"], "pass")
+            self.assertEqual(records[1]["status"], "fail")
+            self.assertEqual(records[2]["tc_ids"], ["TC-002"])
+            self.assertEqual(records[2]["status"], "blocked")
+            self.assertEqual(records[3]["status"], "not-run")
+
+            # Verify malformed XML is reported cleanly
+            (rdir / "bad.xml").write_text("<testsuite><unclosed>", encoding="utf-8")
+            _, errs2 = qmod.ingest_results(rdir)
+            self.assertTrue(any("malformed JUnit XML" in e for e in errs2))
+
+            # Verify worst-case aggregation for TC-001 (pass + fail -> fail)
+            qdir = Path(tmp)
+            (qdir / "requirements.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "project": "AggTest",
+                        "requirements": [
+                            {
+                                "id": f"REQ-00{i}",
+                                "title": f"Requirement number {i}",
+                                "type": "functional",
+                                "description": f"Valid requirement description {i}.",
+                                "status": "approved",
+                                "priority": "Must",
+                                "acceptance_criteria": [{"given": "aaa", "when": "bbb", "then": "ccc"}],
+                                "owner": "qa",
+                                "source": "spec",
+                                "version": 1,
+                            }
+                            for i in (1, 2, 3)
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (qdir / "test-cases.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "test_cases": [
+                            {
+                                "id": f"TC-00{i}",
+                                "title": f"Test case number {i}",
+                                "req_ids": [f"REQ-00{i}"],
+                                "level": "unit",
+                                "test_type": "functional",
+                                "technique": "equivalence-partitioning",
+                                "risk_priority": "P0",
+                                "automation_status": "automated",
+                                "steps": ["Execute step"],
+                                "expected_result": "Expected outcome",
+                            }
+                            for i in (1, 2, 3)
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (rdir / "bad.xml").unlink()
+            analysis = qmod._load_and_analyze(qdir, results_dir=rdir)
+            self.assertEqual(analysis["tc_results"]["TC-001"]["status"], "fail")
+            self.assertEqual(analysis["tc_results"]["TC-001"]["runs"], 2)
+            self.assertEqual(analysis["tc_results"]["TC-002"]["status"], "blocked")
+            self.assertEqual(analysis["tc_results"]["TC-003"]["status"], "not-run")
+
+    @trace("REQ-003", "TC-007")
+    def test_json_results_ingestion_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = Path(tmp)
+            (rdir / "ok.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "results": [
+                            {"tc_id": "TC-001", "req_ids": ["REQ-001"], "status": "blocked", "duration_ms": 50, "message": "waiting"}
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (rdir / "invalid.json").write_text(
+                json.dumps({"schema_version": "1.0", "results": [{"tc_id": "TC-001", "status": "bogus"}]}),
+                encoding="utf-8",
+            )
+            records, errs = qmod.ingest_results(rdir)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["status"], "blocked")
+            self.assertTrue(any("not in" in e for e in errs))
+
+    def test_deprecated_req_targeted_by_active_tc_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            (qdir / "requirements.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "project": "DepTest",
+                        "requirements": [
+                            {
+                                "id": "REQ-001",
+                                "title": "Deprecated requirement",
+                                "type": "functional",
+                                "description": "Old behavior removed from product.",
+                                "status": "deprecated",
+                                "priority": "Wont",
+                                "acceptance_criteria": [{"given": "old", "when": "called", "then": "removed"}],
+                                "owner": "qa",
+                                "source": "spec",
+                                "version": 1,
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (qdir / "test-cases.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "test_cases": [
+                            {
+                                "id": "TC-001",
+                                "title": "Still active test targeting deprecated REQ",
+                                "req_ids": ["REQ-001"],
+                                "level": "unit",
+                                "test_type": "functional",
+                                "technique": "use-case",
+                                "risk_priority": "P2",
+                                "automation_status": "automated",
+                                "steps": ["Call endpoint"],
+                                "expected_result": "Should be deprecated",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            res = run_cli(QUALITY_PY, "validate", str(qdir))
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("deprecated requirement 'REQ-001'", res.stdout)
+
+
+class TestMatrixAndGates(unittest.TestCase):
+    @trace("REQ-004", "TC-008")
+    def test_matrix_is_deterministic_and_zero_cdn(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out1 = Path(tmp) / "m1.html"
+            out2 = Path(tmp) / "m2.html"
+            r1 = run_cli(QUALITY_PY, "matrix", str(DEMO_DIR), "--out", str(out1))
+            r2 = run_cli(QUALITY_PY, "matrix", str(DEMO_DIR), "--out", str(out2))
+            self.assertEqual(r1.returncode, 0, msg=r1.stderr)
+            self.assertEqual(r2.returncode, 0, msg=r2.stderr)
+            html1 = out1.read_text(encoding="utf-8")
+            html2 = out2.read_text(encoding="utf-8")
+            self.assertEqual(html1, html2, "Matrix HTML output must be deterministic")
+            self.assertIsNone(re.search(r"https?://|cdn\.", html1), "Matrix must not reference external URLs or CDNs")
+            for status in ("pass", "fail", "blocked", "not-run"):
+                self.assertIn(f"status-{status}", html1)
+            self.assertIn("@media print", html1)
+
+    @trace("REQ-005", "TC-009")
+    def test_matrix_escapes_html_injection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "broken.html"
+            res = run_cli(QUALITY_PY, "matrix", str(FIXTURES_DIR / "broken"), "--out", str(out))
+            self.assertEqual(res.returncode, 0, msg=res.stderr)
+            content = out.read_text(encoding="utf-8")
+            self.assertNotIn("<script>alert(1)</script>", content)
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", content)
+
+    @trace("REQ-006", "TC-010")
+    def test_gates_pass_and_fail_exit_codes(self) -> None:
+        ok_res = run_cli(QUALITY_PY, "gates", str(FIXTURES_DIR / "passing"), "--format", "json")
+        self.assertEqual(ok_res.returncode, 0, msg=ok_res.stdout + ok_res.stderr)
+        self.assertTrue(json.loads(ok_res.stdout)["ok"])
+
+        demo_res = run_cli(QUALITY_PY, "gates", str(DEMO_DIR), "--format", "json")
+        self.assertEqual(demo_res.returncode, 2, msg=demo_res.stdout + demo_res.stderr)
+        demo_payload = json.loads(demo_res.stdout)
+        self.assertFalse(demo_payload["ok"])
+        failed_gates = {c["gate"] for c in demo_payload["checks"] if not c["passed"]}
+        self.assertTrue({"max_failed_tests", "max_blocked_tests", "fail_on_stale_tests", "require_all_must_verified"} <= failed_gates)
 
 
 class TestInstallCLI(unittest.TestCase):
+    @trace("REQ-007", "TC-012")
     def test_install_check_and_refuse_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "skills"
@@ -133,6 +491,7 @@ class TestInstallCLI(unittest.TestCase):
 
 
 class TestTemplatesAndExamples(unittest.TestCase):
+    @trace("REQ-008", "TC-013")
     def test_ci_yaml_templates_parse_and_reference_matrix_and_gates(self) -> None:
         templates_dir = SKILLS_DIR / "ci-cd-test-execution" / "templates"
         yaml_files = sorted(templates_dir.glob("*.yml"))
@@ -142,7 +501,7 @@ class TestTemplatesAndExamples(unittest.TestCase):
             content = yf.read_text(encoding="utf-8")
             self.assertIn("traceability-matrix.html", content, f"Missing matrix artifact in {yf}")
             self.assertIn("quality.py", content, f"Missing quality.py reference in {yf}")
-            self.assertRegex(content, r'(?:quality\.py|RESOLVED_SCRIPT|outputs\.script).*?\bgates\b', msg=f"Missing gates step in {yf}")
+            self.assertRegex(content, r"(?:quality\.py|RESOLVED_SCRIPT|outputs\.script).*?\bgates\b", msg=f"Missing gates step in {yf}")
             self.assertIn("always()", content, f"Missing always() condition in {yf}")
             if ruby:
                 proc = subprocess.run(
@@ -153,6 +512,7 @@ class TestTemplatesAndExamples(unittest.TestCase):
                 )
                 self.assertEqual(proc.returncode, 0, msg=f"Invalid YAML {yf}: {proc.stderr}")
 
+    @trace("REQ-008", "TC-014")
     def test_automation_examples_valid_and_tagged(self) -> None:
         auto_dir = ROOT / "examples" / "automation"
         for py_file in (auto_dir / "pytest" / "conftest.py", auto_dir / "pytest" / "test_taskboard.py"):
@@ -169,5 +529,74 @@ class TestTemplatesAndExamples(unittest.TestCase):
         ET.parse(auto_dir / "junit" / "pom.xml")
 
 
+class _JUnitResult(unittest.TextTestResult):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.records: list[tuple[unittest.TestCase, str, str]] = []
+
+    def addSuccess(self, test: unittest.TestCase) -> None:
+        super().addSuccess(test)
+        self.records.append((test, "pass", ""))
+
+    def addFailure(self, test: unittest.TestCase, err) -> None:
+        super().addFailure(test, err)
+        self.records.append((test, "fail", self._exc_info_to_string(err, test)))
+
+    def addError(self, test: unittest.TestCase, err) -> None:
+        super().addError(test, err)
+        self.records.append((test, "error", self._exc_info_to_string(err, test)))
+
+    def addSkip(self, test: unittest.TestCase, reason: str) -> None:
+        super().addSkip(test, reason)
+        self.records.append((test, "skipped", reason))
+
+
+def _write_junit_xml(result: _JUnitResult, out_path: Path) -> None:
+    # Emit only tests carrying @trace for clean 1:1 dogfooding traceability.
+    traced = []
+    for test, status, msg in result.records:
+        method = getattr(test, test._testMethodName, None)
+        tr = getattr(method, "_trace", None)
+        if tr is not None:
+            traced.append((test, tr[0], tr[1], status, msg))
+    suite = ET.Element(
+        "testsuite",
+        attrib={
+            "name": "quality-app-skill-dogfood",
+            "tests": str(len(traced)),
+            "failures": str(sum(1 for _, _, _, s, _ in traced if s == "fail")),
+            "errors": str(sum(1 for _, _, _, s, _ in traced if s == "error")),
+            "skipped": str(sum(1 for _, _, _, s, _ in traced if s == "skipped")),
+        },
+    )
+    for test, req_id, tc_id, status, msg in traced:
+        tc_el = ET.SubElement(
+            suite,
+            "testcase",
+            attrib={
+                "classname": test.__class__.__name__,
+                "name": f"[{req_id}][{tc_id}] {test._testMethodName}",
+                "time": "0.00",
+            },
+        )
+        if status == "fail":
+            ET.SubElement(tc_el, "failure", attrib={"message": "assertion failed"}).text = msg
+        elif status == "error":
+            ET.SubElement(tc_el, "error", attrib={"message": "runtime error"}).text = msg
+        elif status == "skipped":
+            ET.SubElement(tc_el, "skipped", attrib={"message": msg})
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    ET.ElementTree(suite).write(out_path, encoding="utf-8", xml_declaration=True)
+
+
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--junit-out", type=Path, default=None, help="Emit JUnit XML for @trace-tagged tests.")
+    args, remaining = parser.parse_known_args()
+    loader = unittest.TestLoader()
+    suite = loader.loadTestsFromModule(sys.modules[__name__])
+    runner = unittest.TextTestRunner(verbosity=2, resultclass=_JUnitResult)
+    res = runner.run(suite)
+    if args.junit_out is not None:
+        _write_junit_xml(res, args.junit_out)
+    raise SystemExit(0 if res.wasSuccessful() else 1)

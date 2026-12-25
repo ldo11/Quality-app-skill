@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites name="TaskBoard Demo Suite" tests="21" failures="1" errors="0" skipped="1">
+  <testsuite name="playwright-and-pytest" tests="21" failures="1" errors="0" skipped="1" time="12.48">
+    <testcase classname="tasks.api" name="[REQ-001][TC-001] Create task with valid title returns HTTP 201" time="0.14" />
+    <testcase classname="tasks.unit" name="[REQ-001][TC-002] Reject empty and whitespace-only task titles" time="0.02" />
+    <testcase classname="tasks.api" name="[REQ-001][TC-003] Enforce 120-character task title upper boundary" time="0.18" />
+    <testcase classname="tasks.unit" name="[REQ-001][TC-004] Accept optional ISO-8601 due date and reject malformed date" time="0.01" />
+    <testcase classname="auth.api" name="[REQ-002][TC-005] Reject unauthenticated GET /api/tasks with HTTP 401" time="0.09" />
+    <testcase classname="auth.api" name="[REQ-002][TC-006] Reject expired or tampered bearer JWT with HTTP 401" time="0.11" />
+    <testcase classname="auth.api" name="[REQ-002][TC-007] Block User A from deleting User B task" time="0.16">
+      <failure message="Expected HTTP 403 or 404, received HTTP 200 (simulated BOLA defect for demo)">AssertionError: expected 200 to be one of [403, 404]</failure>
+    </testcase>
+    <testcase classname="security.ui" name="[REQ-003][TC-008] Escape script tags in rendered task title" time="0.82" />
+    <testcase classname="workflow.unit" name="[REQ-004][TC-009] Reject direct state jump from todo to archived" time="0.01" />
+    <testcase classname="workflow.api" name="[REQ-004][TC-010] Complete valid workflow todo to archived" time="0.21" />
+    <testcase classname="workflow.unit" name="[REQ-004][TC-011] Reject reopening an archived task" time="0.01" />
+    <testcase classname="export.api" name="[REQ-005][TC-012] Export pairwise matrix across format scope locale" time="0.95" />
+    <testcase classname="export.unit" name="[REQ-005][TC-013] Export empty filtered board produces header-only CSV" time="0.03" />
+    <testcase classname="webhooks.int" name="test_webhook_retry_on_503" time="0.00">
+      <properties>
+        <property name="req_ids" value="REQ-006" />
+        <property name="tc_id" value="TC-014" />
+      </properties>
+      <skipped type="blocked" message="BLOCKED: awaiting sandbox webhook secret rotation" />
+    </testcase>
+    <testcase classname="webhooks.unit" name="[REQ-006][TC-015] Verify webhook payload HMAC-SHA256 signature" time="0.02" />
+    <testcase classname="api.idempotency" name="[REQ-007][TC-016] Repeated POST with same Idempotency-Key returns original task" time="0.19" />
+    <testcase classname="api.pagination" name="[REQ-009][TC-019] Paginate 45 tasks across 3 cursor pages" time="0.25" />
+    <testcase classname="api.pagination" name="[REQ-009][TC-020] Reject pagination limit outside 1..100 boundary" time="0.08" />
+    <testcase classname="ui.a11y" name="[REQ-010][TC-021] Keyboard-only user submits create form" time="1.15" />
+    <testcase classname="ui.a11y" name="[REQ-010][TC-022] Automated axe-core scan reports zero critical violations" time="1.44" />
+    <testcase classname="api.idempotency" name="[REQ-007][TC-017] Concurrent duplicate POST quarantined" time="0.00">
+      <skipped message="Quarantined flaky test — see issue #42" />
+    </testcase>
+  </testsuite>
+</testsuites>

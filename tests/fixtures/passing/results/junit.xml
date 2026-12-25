@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="passing-suite" tests="2" failures="0" errors="0" skipped="0" time="0.21">
+  <testcase classname="api.health" name="[REQ-001][TC-001] GET /health returns HTTP 200" time="0.11" />
+  <testcase classname="api.security" name="[REQ-002][TC-002] Malformed JSON returns HTTP 400" time="0.10" />
+</testsuite>

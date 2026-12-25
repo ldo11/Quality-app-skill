@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "results": [
+    {
+      "tc_id": "TC-023",
+      "req_ids": ["REQ-011"],
+      "status": "pass",
+      "duration_ms": 4200,
+      "runner": "manual-qa",
+      "message": "Verified at 375x812 viewport; empty state CTA visible and no overflow."
+    }
+  ]
+}

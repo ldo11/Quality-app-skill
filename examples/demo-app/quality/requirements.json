@@ -1,0 +1,211 @@
+{
+  "schema_version": "1.0",
+  "project": "TaskBoard Demo App",
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Create a task with valid title and optional due date",
+      "type": "functional",
+      "description": "Authenticated users can create a task with a title of 1 to 120 characters and an optional ISO-8601 due date.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "User is authenticated", "when": "POST /api/tasks includes a 1-120 char title", "then": "Returns HTTP 201 with task id and status 'todo'" },
+        { "given": "User is authenticated", "when": "Title is empty, whitespace-only, or >120 chars", "then": "Returns HTTP 400 with field error 'title'" }
+      ],
+      "owner": "product-owner",
+      "source": "demo/prd.md#tasks",
+      "version": 1,
+      "tags": ["tasks", "api"]
+    },
+    {
+      "id": "REQ-002",
+      "title": "Enforce authentication and object-level task authorization",
+      "type": "nfr",
+      "nfr_category": "security",
+      "description": "Private task endpoints reject unauthenticated callers with HTTP 401 and prevent cross-user access (BOLA/IDOR) with HTTP 403 or 404.",
+      "status": "implemented",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "No bearer token is provided", "when": "GET /api/tasks is called", "then": "Returns HTTP 401" },
+        { "given": "User A is authenticated", "when": "User A deletes a task owned by User B", "then": "Returns HTTP 403 or 404 and leaves User B's task intact" }
+      ],
+      "owner": "security-lead",
+      "source": "demo/security.md#authz",
+      "version": 1,
+      "depends_on": ["REQ-001"],
+      "tags": ["security", "authz"]
+    },
+    {
+      "id": "REQ-003",
+      "title": "Prevent script injection in task titles and notes",
+      "type": "nfr",
+      "nfr_category": "security",
+      "description": "User-supplied task titles and notes are escaped on render so HTML or script payloads never execute.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "A task title contains HTML script markup", "when": "The task board renders the title", "then": "Markup displays as literal text without executing script" }
+      ],
+      "owner": "security-lead",
+      "source": "demo/security.md#xss",
+      "version": 1,
+      "depends_on": ["REQ-001"],
+      "tags": ["security", "xss"]
+    },
+    {
+      "id": "REQ-004",
+      "title": "Enforce valid task workflow state transitions",
+      "type": "functional",
+      "description": "Tasks transition strictly through todo -> in_progress -> done -> archived; invalid jumps return HTTP 409 Conflict.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "A task is in 'todo'", "when": "User moves it to 'in_progress'", "then": "Returns HTTP 200 with updated status" },
+        { "given": "A task is in 'todo'", "when": "User moves it directly to 'archived'", "then": "Returns HTTP 409 Conflict and preserves 'todo'" }
+      ],
+      "owner": "product-owner",
+      "source": "demo/prd.md#workflow",
+      "version": 1,
+      "depends_on": ["REQ-001"],
+      "tags": ["workflow", "state"]
+    },
+    {
+      "id": "REQ-005",
+      "title": "Filter and export tasks across format, scope, and locale",
+      "type": "functional",
+      "description": "Users can export tasks in CSV, JSON, or PDF across all, filtered, or empty scopes in supported locales (en, vi, ja).",
+      "status": "implemented",
+      "priority": "Should",
+      "acceptance_criteria": [
+        { "given": "Tasks exist in the board", "when": "User exports CSV with filtered scope in locale 'en'", "then": "Downloads valid UTF-8 CSV matching the active filter" }
+      ],
+      "owner": "product-owner",
+      "source": "demo/prd.md#export",
+      "version": 2,
+      "depends_on": ["REQ-001"],
+      "change_log": [
+        { "version": 1, "date": "2026-11-15", "summary": "Initial CSV/JSON export" },
+        { "version": 2, "date": "2026-12-10", "summary": "Added PDF format and ja locale" }
+      ],
+      "tags": ["export", "i18n"]
+    },
+    {
+      "id": "REQ-006",
+      "title": "Deliver task-status webhooks with retry and HMAC signature",
+      "type": "nfr",
+      "nfr_category": "reliability",
+      "description": "Outgoing status-change webhooks carry an HMAC-SHA256 signature and retry transient 5xx failures up to 3 times with backoff.",
+      "status": "implemented",
+      "priority": "Should",
+      "acceptance_criteria": [
+        { "given": "Webhook endpoint returns HTTP 503 twice then 200", "when": "Task changes status", "then": "System retries with backoff and records delivery success on attempt 3" }
+      ],
+      "owner": "platform-team",
+      "source": "demo/integrations.md#webhooks",
+      "version": 1,
+      "depends_on": ["REQ-004"],
+      "tags": ["webhook", "integration"]
+    },
+    {
+      "id": "REQ-007",
+      "title": "Enforce idempotent task creation via Idempotency-Key header",
+      "type": "nfr",
+      "nfr_category": "reliability",
+      "description": "Repeating POST /api/tasks with the same Idempotency-Key returns the original task instead of creating duplicates.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "Client sends POST /api/tasks with Idempotency-Key 'k-1'", "when": "Same request is retried within 24h", "then": "Both responses return the exact same task id and only one row exists" }
+      ],
+      "owner": "platform-team",
+      "source": "demo/integrations.md#idempotency",
+      "version": 1,
+      "depends_on": ["REQ-001"],
+      "tags": ["api", "idempotency"]
+    },
+    {
+      "id": "REQ-008",
+      "title": "Task list endpoint meets 300 ms p95 latency budget",
+      "type": "nfr",
+      "nfr_category": "performance",
+      "description": "GET /api/tasks?limit=50 responds at p95 <= 300 ms with 10,000 synthetic task rows indexed by owner and updated_at.",
+      "status": "approved",
+      "priority": "Should",
+      "acceptance_criteria": [
+        { "given": "Database holds 10,000 tasks across 100 users", "when": "50 concurrent clients fetch GET /api/tasks?limit=50", "then": "p95 latency is <= 300 ms" }
+      ],
+      "owner": "platform-team",
+      "source": "demo/nfr.md#latency",
+      "version": 1,
+      "depends_on": ["REQ-001"],
+      "tags": ["performance", "database"]
+    },
+    {
+      "id": "REQ-009",
+      "title": "Paginate task list with deterministic cursor ordering",
+      "type": "functional",
+      "description": "GET /api/tasks returns bounded pages (default 20, max 100) sorted by updated_at DESC, id DESC with stable next_cursor.",
+      "status": "verified",
+      "priority": "Should",
+      "acceptance_criteria": [
+        { "given": "User owns 45 tasks", "when": "Client requests limit=20 across 3 pages", "then": "Returns 20, 20, and 5 unique tasks with no gaps or duplicates" },
+        { "given": "Client requests limit=101", "when": "API validates query params", "then": "Returns HTTP 400 rejecting limit > 100" }
+      ],
+      "owner": "backend-team",
+      "source": "demo/api.md#pagination",
+      "version": 1,
+      "depends_on": ["REQ-001"],
+      "tags": ["api", "pagination"]
+    },
+    {
+      "id": "REQ-010",
+      "title": "Task creation form is keyboard-accessible with visible labels",
+      "type": "nfr",
+      "nfr_category": "accessibility",
+      "description": "The board creation form meets WCAG 2.1 AA basics: associated labels, visible focus indicators, keyboard submit, and accessible errors.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "User navigates with keyboard only", "when": "User tabs to the title field, enters text, and presses Enter", "then": "Task is created and focus remains visible with zero critical axe violations" }
+      ],
+      "owner": "frontend-lead",
+      "source": "demo/ux.md#a11y",
+      "version": 1,
+      "depends_on": ["REQ-001"],
+      "tags": ["ui", "a11y"]
+    },
+    {
+      "id": "REQ-011",
+      "title": "Board renders cleanly across mobile and desktop viewports",
+      "type": "nfr",
+      "nfr_category": "compatibility",
+      "description": "TaskBoard renders without horizontal page overflow at 375px mobile and 1280px desktop viewports and shows empty/error states.",
+      "status": "approved",
+      "priority": "Could",
+      "acceptance_criteria": [
+        { "given": "User opens /board at 375x812", "when": "Page renders with 0 tasks", "then": "Shows helpful empty state CTA with no horizontal scroll overflow" }
+      ],
+      "owner": "frontend-lead",
+      "source": "demo/ux.md#responsive",
+      "version": 1,
+      "tags": ["ui", "responsive"]
+    },
+    {
+      "id": "REQ-012",
+      "title": "Legacy XML task import endpoint (retired)",
+      "type": "functional",
+      "description": "Deprecated XML import replaced by JSON/CSV export and REST creation API.",
+      "status": "deprecated",
+      "priority": "Wont",
+      "acceptance_criteria": [
+        { "given": "Historical v0 XML import", "when": "Deprecated in v2", "then": "Superseded by REQ-001" }
+      ],
+      "owner": "product-owner",
+      "source": "demo/changelog.md#v2",
+      "version": 1,
+      "superseded_by": "REQ-001",
+      "tags": ["legacy"]
+    }
+  ]
+}

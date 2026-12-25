@@ -1,0 +1,136 @@
+{
+  "schema_version": "1.0",
+  "project": "Quality-app-skill (Dogfooding)",
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "All 7 skills provide valid frontmatter, required sections, examples, and live links",
+      "type": "functional",
+      "description": "Every SKILL.md under skills/ has YAML frontmatter matching its directory name, trigger-rich description, required operational sections, worked example + counter-example, and valid relative links.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "All skill directories exist under skills/", "when": "Skill structural test runs", "then": "All 7 SKILL.md files pass frontmatter, section, counter-example, and relative link checks" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#b-milestones",
+      "version": 1,
+      "tags": ["skills", "dogfood"]
+    },
+    {
+      "id": "REQ-002",
+      "title": "Validate JSON specs and reject malformed, duplicate, or broken references",
+      "type": "functional",
+      "description": "tools/quality.py validate enforces Draft 2020-12 schemas (stdlib only), unique REQ/TC IDs, conditional nfr_category/quarantine_reason fields, depends_on/superseded_by integrity, and orphan detection.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "Valid quality directory", "when": "quality.py validate runs", "then": "Exits 0 with [PASS] summary" },
+        { "given": "Malformed JSON, duplicate IDs, unknown REQ/TC, or orphan REQ", "when": "quality.py validate runs", "then": "Exits 1 with explicit diagnostic error messages" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#d-toolsqualitypy-behavior-specification",
+      "version": 1,
+      "tags": ["cli", "validation"]
+    },
+    {
+      "id": "REQ-003",
+      "title": "Ingest JUnit XML and JSON results with worst-case aggregation",
+      "type": "functional",
+      "description": "tools/quality.py ingests <testsuites> and bare <testsuite> JUnit XML (properties, classname, name, suite tags), maps failure/error to fail and skipped(blocked) to blocked, and aggregates duplicate TC runs worst-case first.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "JUnit XML containing failure, error, skipped(blocked), skipped, and properties tags", "when": "quality.py ingests results", "then": "Statuses classify accurately and worst-case precedence (fail > blocked > not-run > pass) applies" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#d-toolsqualitypy-behavior-specification",
+      "version": 1,
+      "depends_on": ["REQ-002"],
+      "tags": ["cli", "junit"]
+    },
+    {
+      "id": "REQ-004",
+      "title": "Generate deterministic, standalone, zero-CDN HTML traceability matrix",
+      "type": "functional",
+      "description": "tools/quality.py matrix produces one offline UTF-8 HTML file showing REQ <-> TC <-> latest result, coverage %, orphans, stale flags, search/filter controls, and print styles.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "Identical inputs without --generated-at", "when": "quality.py matrix runs twice", "then": "Outputs are byte-identical and contain zero external http/https/CDN asset URLs" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#d-toolsqualitypy-behavior-specification",
+      "version": 1,
+      "depends_on": ["REQ-003"],
+      "tags": ["matrix", "html"]
+    },
+    {
+      "id": "REQ-005",
+      "title": "Escape untrusted titles and failure messages in HTML matrix output",
+      "type": "nfr",
+      "nfr_category": "security",
+      "description": "All requirement, test case, and JUnit failure strings inserted into the HTML matrix are escaped with html.escape(..., quote=True) to prevent markup or script injection.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "Requirement title or JUnit failure message contains script/img HTML markup", "when": "quality.py matrix renders HTML", "then": "Raw unescaped script/img tags do not appear in the generated HTML" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#a-gaps-risks--concrete-fixes",
+      "version": 1,
+      "depends_on": ["REQ-004"],
+      "tags": ["security", "xss"]
+    },
+    {
+      "id": "REQ-006",
+      "title": "Enforce quality-gates.json thresholds with documented exit codes",
+      "type": "functional",
+      "description": "tools/quality.py gates evaluates coverage, pass rate, failed, blocked, orphan, quarantine, stale, and Must-verified thresholds without short-circuiting and returns exit 0 (pass), 1 (validation error), 2 (gate breach), or 3 (CLI/IO error).",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "Passing fixture meets all thresholds", "when": "quality.py gates runs", "then": "Exits 0" },
+        { "given": "Demo fixture breaches fail/blocked/stale thresholds", "when": "quality.py gates runs", "then": "Exits 2 listing all breached gates" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#d-toolsqualitypy-behavior-specification",
+      "version": 1,
+      "depends_on": ["REQ-003"],
+      "tags": ["gates", "cli"]
+    },
+    {
+      "id": "REQ-007",
+      "title": "Install skills self-contained into target agent directories safely",
+      "type": "nfr",
+      "nfr_category": "usability",
+      "description": "tools/install.py (and Windows wrapper install.ps1) copies all skills plus bundled quality.py, schemas/, and templates/, supports --check/--dry-run/--force, and refuses accidental overwrites.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "An empty temp destination", "when": "install.py installs and --check runs", "then": "Bundled quality.py validates specs and --check exits 0" },
+        { "given": "Existing destination without --force", "when": "install.py runs again", "then": "Exits non-zero instructing user to pass --force" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#a-gaps-risks--concrete-fixes",
+      "version": 1,
+      "tags": ["installer", "ux"]
+    },
+    {
+      "id": "REQ-008",
+      "title": "CI templates and automation examples stay syntactically valid and hygienic",
+      "type": "nfr",
+      "nfr_category": "maintainability",
+      "description": "GitHub Actions and Azure Pipelines YAML templates parse cleanly, reference traceability-matrix.html and quality.py gates with always(), and automation examples carry valid [REQ-###][TC-###] tags.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "CI YAML templates and examples/automation/", "when": "Template and example tests run", "then": "All YAML, Python, JSON, and XML files parse cleanly with traceability tags present" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN.md#b-milestones",
+      "version": 1,
+      "tags": ["ci-cd", "examples"]
+    }
+  ]
+}

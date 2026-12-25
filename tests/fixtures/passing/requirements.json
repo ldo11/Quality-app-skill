@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "project": "Passing Fixture App",
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Return health status from GET /health",
+      "type": "functional",
+      "description": "The service returns HTTP 200 and JSON status ok from GET /health.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "Service is running", "when": "GET /health is called", "then": "Returns HTTP 200 with ok status" }
+      ],
+      "owner": "platform-team",
+      "source": "docs/api.md#health",
+      "version": 1
+    },
+    {
+      "id": "REQ-002",
+      "title": "Reject malformed JSON request bodies with HTTP 400",
+      "type": "nfr",
+      "nfr_category": "security",
+      "description": "POST endpoints reject invalid JSON payloads cleanly with HTTP 400 and no stack trace.",
+      "status": "verified",
+      "priority": "Should",
+      "acceptance_criteria": [
+        { "given": "Client sends invalid JSON", "when": "API parses request body", "then": "Returns HTTP 400 JSON error without stack trace" }
+      ],
+      "owner": "security-lead",
+      "source": "docs/security.md#parsing",
+      "version": 1
+    }
+  ]
+}

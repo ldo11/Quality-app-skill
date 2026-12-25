@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Validate, Test & Traceability Matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests and emit dogfooding JUnit XML
+        run: |
+          python3 tests/test_quality.py --junit-out quality/results/unittest-junit.xml
+
+      - name: Validate JSON schemas are well-formed
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for p in sorted(Path("schemas").glob("*.json")):
+              data = json.loads(p.read_text(encoding="utf-8"))
+              assert data.get("$schema"), f"Missing $schema in {p}"
+              print(f"OK schema: {p}")
+          PY
+
+      - name: Validate YAML workflow and CI templates
+        run: |
+          ruby -ryaml -e '
+            files = [".github/workflows/ci.yml"] + Dir.glob("skills/ci-cd-test-execution/templates/*.yml").sort
+            files.each do |f|
+              YAML.safe_load(File.read(f))
+              puts "OK yaml: #{f}"
+            end
+          '
+
+      - name: Verify demo app validation, determinism, and zero CDN URLs
+        run: |
+          python3 tools/quality.py validate examples/demo-app/quality
+          TMP_DEMO=$(mktemp).html
+          python3 tools/quality.py matrix examples/demo-app/quality --out "$TMP_DEMO"
+          diff -u examples/demo-app/quality/traceability-matrix.html "$TMP_DEMO"
+          ! grep -E "https?://|cdn\." "$TMP_DEMO"
+          rm -f "$TMP_DEMO"
+
+      - name: Verify dogfooding quality/, gates, and matrix determinism
+        run: |
+          python3 tools/quality.py validate quality
+          python3 tools/quality.py gates quality
+          TMP_DOG=$(mktemp).html
+          python3 tools/quality.py matrix quality --out "$TMP_DOG"
+          diff -u quality/traceability-matrix.html "$TMP_DOG"
+          ! grep -E "https?://|cdn\." "$TMP_DOG"
+          rm -f "$TMP_DOG"
+
+      - name: Verify passing fixture gates pass and broken fixture fails clearly
+        run: |
+          python3 tools/quality.py gates tests/fixtures/passing
+          if python3 tools/quality.py validate tests/fixtures/broken; then
+            echo "ERROR: broken fixture unexpectedly passed"
+            exit 1
+          fi
+
+      - name: Verify install.py into temp destination
+        run: |
+          TMP=$(mktemp -d)
+          python3 tools/install.py --dest "$TMP"
+          python3 tools/install.py --dest "$TMP" --check
+          python3 "$TMP/quality-app/scripts/quality.py" validate tests/fixtures/valid
+          rm -rf "$TMP"
+
+      - name: Check internal markdown links across docs, README, and skills
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          root = Path(".")
+          files = [root / "README.md", root / "CONTRIBUTING.md"]
+          if (root / "README.vi.md").exists():
+              files.append(root / "README.vi.md")
+          files += sorted((root / "docs").glob("*.md"))
+          files += sorted((root / "skills").rglob("*.md"))
+          broken = []
+          for f in files:
+              text = f.read_text(encoding="utf-8")
+              # Strip fenced code blocks to avoid false positives on example links
+              text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+              for link in re.findall(r"\[[^\]]+\]\(([^)#]+)\)", text):
+                  if link.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  target = (f.parent / link).resolve()
+                  if not target.exists():
+                      broken.append(f"{f}: {link}")
+          if broken:
+              raise SystemExit("Broken markdown links:\n" + "\n".join(broken))
+          print(f"OK links checked across {len(files)} markdown files")
+          PY
+
+      - name: Scan for leaked secrets or hardcoded local paths
+        run: |
+          if git grep -nE "(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}|/Users/|C:\\\\Users\\\\)" -- ':!.github/workflows/ci.yml' ':!docs/PLAN.md'; then
+            echo "ERROR: potential secret or hardcoded local path detected"
+            exit 1
+          fi
+          echo "OK secret/path scan clean"
+
+      - name: Upload demo traceability matrix artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-traceability-matrix
+          path: examples/demo-app/quality/traceability-matrix.html
+          retention-days: 30
+
+      - name: Upload dogfooding traceability matrix artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dogfooding-traceability-matrix
+          path: quality/traceability-matrix.html
+          retention-days: 30
