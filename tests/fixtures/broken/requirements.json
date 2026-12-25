@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "project": "Broken Fixture App",
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Covered requirement with passing test",
+      "type": "functional",
+      "description": "This requirement is mapped by TC-001 to verify mixed valid and broken entries.",
+      "status": "approved",
+      "priority": "Must",
+      "acceptance_criteria": [
+        {
+          "given": "A valid request arrives",
+          "when": "The handler executes",
+          "then": "The service returns HTTP 200"
+        }
+      ],
+      "owner": "qa-team",
+      "source": "docs/spec.md#req-001",
+      "version": 1
+    },
+    {
+      "id": "REQ-002",
+      "title": "Deliberately orphaned requirement",
+      "type": "functional",
+      "description": "No active test case maps to this requirement so validate must flag it as an orphan.",
+      "status": "approved",
+      "priority": "Must",
+      "acceptance_criteria": [
+        {
+          "given": "A user triggers export",
+          "when": "No test exists for export",
+          "then": "Validator reports REQ-002 as an orphan requirement"
+        }
+      ],
+      "owner": "qa-team",
+      "source": "docs/spec.md#req-002",
+      "version": 1
+    }
+  ]
+}

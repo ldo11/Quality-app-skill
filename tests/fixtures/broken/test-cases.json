@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "Valid test mapped to REQ-001",
+      "req_ids": ["REQ-001"],
+      "level": "unit",
+      "test_type": "functional",
+      "technique": "equivalence-partitioning",
+      "risk_priority": "P0",
+      "automation_status": "automated",
+      "steps": ["Invoke handler with valid input", "Verify HTTP 200"],
+      "expected_result": "Handler returns HTTP 200"
+    },
+    {
+      "id": "TC-002",
+      "title": "Orphan test referencing nonexistent REQ-999",
+      "req_ids": ["REQ-999"],
+      "level": "integration",
+      "test_type": "functional",
+      "technique": "error-guessing",
+      "risk_priority": "P1",
+      "automation_status": "automated",
+      "steps": ["Execute orphan test"],
+      "expected_result": "Validator fails citing unknown REQ-999"
+    }
+  ]
+}

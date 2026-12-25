@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "project": "Valid Fixture App",
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Return health status from GET /health",
+      "type": "functional",
+      "description": "The service exposes a public health endpoint returning HTTP 200 and JSON status ok.",
+      "status": "approved",
+      "priority": "Must",
+      "acceptance_criteria": [
+        {
+          "given": "The service is running",
+          "when": "A client sends GET /health",
+          "then": "The response is HTTP 200 with body {\"status\": \"ok\"}"
+        }
+      ],
+      "owner": "platform-team",
+      "source": "docs/api.md#health",
+      "version": 1
+    },
+    {
+      "id": "REQ-002",
+      "title": "Health endpoint responds within 200 ms",
+      "type": "nfr",
+      "nfr_category": "performance",
+      "description": "GET /health responds in 200 ms or less at p95 under normal load.",
+      "status": "approved",
+      "priority": "Should",
+      "acceptance_criteria": [
+        {
+          "given": "The service receives 20 concurrent requests to GET /health",
+          "when": "Latency is measured over 60 seconds",
+          "then": "p95 response time is at most 200 ms"
+        }
+      ],
+      "owner": "platform-team",
+      "source": "docs/nfr.md#latency",
+      "version": 1,
+      "depends_on": ["REQ-001"]
+    }
+  ]
+}

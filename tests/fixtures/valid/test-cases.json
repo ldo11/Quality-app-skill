@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "Health endpoint returns HTTP 200 and ok payload",
+      "req_ids": ["REQ-001"],
+      "req_versions": { "REQ-001": 1 },
+      "level": "integration",
+      "test_type": "contract",
+      "technique": "use-case",
+      "risk_priority": "P0",
+      "automation_status": "automated",
+      "steps": ["Send GET /health", "Assert status code 200 and JSON status == ok"],
+      "expected_result": "HTTP 200 with {\"status\": \"ok\"}"
+    },
+    {
+      "id": "TC-002",
+      "title": "Health endpoint meets 200 ms p95 budget",
+      "req_ids": ["REQ-002"],
+      "req_versions": { "REQ-002": 1 },
+      "level": "system",
+      "test_type": "performance",
+      "technique": "boundary-value-analysis",
+      "risk_priority": "P1",
+      "automation_status": "automated",
+      "steps": ["Run 20 concurrent callers against GET /health", "Record p95 latency"],
+      "expected_result": "p95 latency <= 200 ms"
+    }
+  ]
+}
