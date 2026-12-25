@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.1",
+  "project": "TaskBoard Demo App",
+  "runs": [
+    {
+      "id": "PERF-001",
+      "scenario": "Demo server /api/health + /api/tasks smoke (local stdlib HTTP benchmark)",
+      "test_type": "smoke",
+      "tool": "custom",
+      "environment": "local",
+      "vus": 5,
+      "duration_s": 3.04,
+      "req_ids": ["REQ-008"],
+      "tc_ids": ["TC-018"],
+      "metrics": {
+        "requests_total": 510,
+        "rps": 167.53,
+        "p95_ms": 7.18,
+        "p99_ms": 22.04,
+        "error_rate_pct": 0.0
+      },
+      "thresholds": {
+        "max_p95_ms": 300,
+        "max_p99_ms": 600,
+        "max_error_rate_pct": 1.0,
+        "min_rps": 10
+      },
+      "notes": "Measured locally against examples/demo-app/server.py on 127.0.0.1 (k6 binary not installed locally; CI runs examples/performance/k6/smoke.js with real k6)."
+    }
+  ]
+}

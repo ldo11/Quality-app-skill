@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -79,7 +80,7 @@ class TestSkillsAndLinks(unittest.TestCase):
     @trace("REQ-001", "TC-001")
     def test_all_skills_have_valid_frontmatter_sections_and_links(self) -> None:
         skill_dirs = sorted(p for p in SKILLS_DIR.iterdir() if p.is_dir())
-        self.assertEqual(len(skill_dirs), 7, f"Expected 7 skills, found {[p.name for p in skill_dirs]}")
+        self.assertEqual(len(skill_dirs), 10, f"Expected 10 skills, found {[p.name for p in skill_dirs]}")
         for sdir in skill_dirs:
             skill_md = sdir / "SKILL.md"
             self.assertTrue(skill_md.is_file(), f"Missing {skill_md}")
@@ -143,7 +144,7 @@ class TestValidateCLI(unittest.TestCase):
 
     @trace("REQ-006", "TC-011")
     def test_help_flag_works_on_root_and_subcommands(self) -> None:
-        for args in (("--help",), ("validate", "--help"), ("matrix", "--help"), ("gates", "--help")):
+        for args in (("--help",), ("validate", "--help"), ("matrix", "--help"), ("gates", "--help"), ("flaky", "--help")):
             res = run_cli(QUALITY_PY, *args)
             self.assertEqual(res.returncode, 0, msg=f"Failed for {args}: {res.stderr}")
         missing = run_cli(QUALITY_PY, "validate", str(FIXTURES_DIR / "missing-dir"))
@@ -518,14 +519,15 @@ class TestTemplatesAndExamples(unittest.TestCase):
     def test_ci_yaml_templates_parse_and_reference_matrix_and_gates(self) -> None:
         templates_dir = SKILLS_DIR / "ci-cd-test-execution" / "templates"
         yaml_files = sorted(templates_dir.glob("*.yml"))
-        self.assertEqual(len(yaml_files), 2)
+        self.assertEqual(len(yaml_files), 6, f"Expected 6 CI templates, found {[p.name for p in yaml_files]}")
         ruby = shutil.which("ruby")
         for yf in yaml_files:
             content = yf.read_text(encoding="utf-8")
-            self.assertIn("traceability-matrix.html", content, f"Missing matrix artifact in {yf}")
-            self.assertIn("quality.py", content, f"Missing quality.py reference in {yf}")
-            self.assertRegex(content, r"(?:quality\.py|RESOLVED_SCRIPT|outputs\.script).*?\bgates\b", msg=f"Missing gates step in {yf}")
-            self.assertIn("always()", content, f"Missing always() condition in {yf}")
+            if yf.name in {"github-actions-quality.yml", "azure-pipelines-quality.yml"}:
+                self.assertIn("traceability-matrix.html", content, f"Missing matrix artifact in {yf}")
+                self.assertIn("quality.py", content, f"Missing quality.py reference in {yf}")
+                self.assertRegex(content, r"(?:quality\.py|RESOLVED_SCRIPT|outputs\.script).*?\bgates\b", msg=f"Missing gates step in {yf}")
+                self.assertIn("always()", content, f"Missing always() condition in {yf}")
             if ruby:
                 proc = subprocess.run(
                     [ruby, "-ryaml", "-e", "YAML.safe_load(File.read(ARGV[0]))", str(yf)],
@@ -550,6 +552,122 @@ class TestTemplatesAndExamples(unittest.TestCase):
         java_src = (auto_dir / "junit" / "TaskBoardTest.java").read_text(encoding="utf-8")
         self.assertRegex(java_src, r"\[REQ-\d{3,}\]\[TC-\d{3,}\]")
         ET.parse(auto_dir / "junit" / "pom.xml")
+
+
+class TestV11Capabilities(unittest.TestCase):
+    @trace("REQ-009", "TC-016")
+    def test_v11_valid_sarif_k6_jtl_and_gates(self) -> None:
+        v11 = FIXTURES_DIR / "v11_valid"
+        val_res = run_cli(QUALITY_PY, "validate", str(v11), "--format", "json")
+        self.assertEqual(val_res.returncode, 0, msg=val_res.stdout + val_res.stderr)
+        vdata = json.loads(val_res.stdout)
+        self.assertEqual(vdata["metrics"]["security_findings_total"], 2)  # SARIF deduped against SEC-002
+        self.assertEqual(vdata["metrics"]["perf_runs_total"], 3)  # canonical + k6 JSON + JTL CSV
+
+        gate_res = run_cli(QUALITY_PY, "gates", str(v11), "--format", "json")
+        self.assertEqual(gate_res.returncode, 0, msg=gate_res.stdout + gate_res.stderr)
+        self.assertTrue(json.loads(gate_res.stdout)["ok"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "v11.html"
+            mres = run_cli(QUALITY_PY, "matrix", str(v11), "--out", str(out))
+            self.assertEqual(mres.returncode, 0, msg=mres.stderr)
+            doc = out.read_text(encoding="utf-8")
+            self.assertIn("Security Findings", doc)
+            self.assertIn("Performance &amp; Load Summary", doc)
+            self.assertIsNone(re.search(r"https?://|cdn\.", doc))
+
+    @trace("REQ-009", "TC-015")
+    def test_security_secret_guard_and_open_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            shutil.copy(FIXTURES_DIR / "v11_valid" / "requirements.json", qdir / "requirements.json")
+            shutil.copy(FIXTURES_DIR / "v11_valid" / "test-cases.json", qdir / "test-cases.json")
+            shutil.copy(FIXTURES_DIR / "v11_valid" / "quality-gates.json", qdir / "quality-gates.json")
+            shutil.copytree(FIXTURES_DIR / "v11_valid" / "results", qdir / "results")
+            # Construct fake secret pattern dynamically so source repo stays clean of scanner matches.
+            fake_tok = "ghp_" + ("A" * 24)
+            (qdir / "security-findings.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.1",
+                        "project": "SecretGuard",
+                        "findings": [
+                            {
+                                "id": "SEC-001",
+                                "title": "Leak test",
+                                "severity": "critical",
+                                "source_tool": "gitleaks",
+                                "cwe": "CWE-798",
+                                "owasp": "A07:2021",
+                                "file": "cfg.py",
+                                "evidence": f"raw {fake_tok}",
+                                "exploitability": "high",
+                                "remediation": "Rotate and redact.",
+                                "status": "open",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            vres = run_cli(QUALITY_PY, "validate", str(qdir))
+            self.assertEqual(vres.returncode, 1)
+            self.assertIn("unredacted secret pattern", vres.stdout)
+
+            # Now redact and verify open Critical blocks quality gates with exit 2.
+            sec_data = json.loads((qdir / "security-findings.json").read_text(encoding="utf-8"))
+            sec_data["findings"][0]["evidence"] = "[REDACTED secret finding]"
+            (qdir / "security-findings.json").write_text(json.dumps(sec_data), encoding="utf-8")
+            gres = run_cli(QUALITY_PY, "gates", str(qdir), "--format", "json")
+            self.assertEqual(gres.returncode, 2)
+            failed = {c["gate"] for c in json.loads(gres.stdout)["checks"] if not c["passed"]}
+            self.assertIn("max_new_critical_security", failed)
+
+    @trace("REQ-010", "TC-017")
+    def test_perf_threshold_and_regression_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            shutil.copy(FIXTURES_DIR / "v11_valid" / "requirements.json", qdir / "requirements.json")
+            shutil.copy(FIXTURES_DIR / "v11_valid" / "test-cases.json", qdir / "test-cases.json")
+            shutil.copy(FIXTURES_DIR / "v11_valid" / "quality-gates.json", qdir / "quality-gates.json")
+            shutil.copytree(FIXTURES_DIR / "v11_valid" / "results", qdir / "results")
+            shutil.copy(FIXTURES_DIR / "v11_broken" / "perf-results.json", qdir / "perf-results.json")
+            gres = run_cli(QUALITY_PY, "gates", str(qdir), "--format", "json")
+            self.assertEqual(gres.returncode, 2)
+            failed = {c["gate"] for c in json.loads(gres.stdout)["checks"] if not c["passed"]}
+            self.assertTrue(
+                {"fail_on_perf_threshold_breach", "max_perf_p95_ms", "max_perf_error_rate_pct", "max_perf_latency_regression_pct"} <= failed
+            )
+
+    @trace("REQ-011", "TC-018")
+    def test_flaky_cli_ranks_and_clusters(self) -> None:
+        res = run_cli(QUALITY_PY, "flaky", str(FIXTURES_DIR / "flaky_history"), "--format", "json")
+        self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["runs_analyzed"], 4)
+        self.assertEqual(data["summary"]["flaky_count"], 2)
+        self.assertEqual(data["summary"]["stable_pass_count"], 1)
+        self.assertEqual(data["summary"]["stable_fail_count"], 1)
+        self.assertEqual(data["tests"][0]["verdict"], "flaky")
+        self.assertIn("flaky_checkout_toast", data["tests"][0]["test_key"])
+        self.assertEqual(data["tests"][0]["flip_rate_pct"], 100.0)
+        self.assertEqual(data["tests"][0]["failure_clusters"][0]["count"], 2)
+
+    @trace("REQ-008", "TC-019")
+    def test_v11_templates_and_demo_server_valid(self) -> None:
+        py_compile.compile(str(ROOT / "examples" / "demo-app" / "server.py"), doraise=True)
+        tomllib.loads((SKILLS_DIR / "security-code-scanning" / "templates" / "gitleaks.toml").read_text(encoding="utf-8"))
+        ET.parse(ROOT / "examples" / "performance" / "jmeter" / "taskboard-smoke.jmx")
+        dep_yml = SKILLS_DIR / "security-code-scanning" / "templates" / "dependabot.yml"
+        ruby = shutil.which("ruby")
+        if ruby:
+            p = subprocess.run([ruby, "-ryaml", "-e", "YAML.safe_load(File.read(ARGV[0]))", str(dep_yml)], capture_output=True, text=True, check=False)
+            self.assertEqual(p.returncode, 0, msg=p.stderr)
+        smoke_js = (ROOT / "examples" / "performance" / "k6" / "smoke.js").read_text(encoding="utf-8")
+        self.assertIn("MAX_VUS", smoke_js)
+        self.assertIn("abortOnFail", smoke_js)
+        self.assertIn("ALLOW_AUTHORIZED_TARGET", smoke_js)
 
 
 class _JUnitResult(unittest.TextTestResult):

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="demo-flaky-run-1" tests="3">
+  <testcase classname="tasks.api" name="[REQ-001][TC-001] create_task_valid" time="0.14" />
+  <testcase classname="api.idempotency" name="[REQ-007][TC-017] concurrent_duplicate_post" time="0.45">
+    <failure message="Database locked after 500ms" />
+  </testcase>
+  <testcase classname="auth.api" name="[REQ-002][TC-007] block_cross_user_delete" time="0.16">
+    <failure message="Expected HTTP 403 or 404, received 200" />
+  </testcase>
+</testsuite>

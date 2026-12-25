@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.1",
+  "project": "TaskBoard Demo App",
+  "tools_run": ["manual", "stride", "semgrep-simulated-demo"],
+  "findings": [
+    {
+      "id": "SEC-001",
+      "title": "Missing object-level ownership check on task deletion (demo defect)",
+      "severity": "high",
+      "source_tool": "manual",
+      "rule_id": "bola-delete-check",
+      "cwe": "CWE-639",
+      "owasp": "API1:2023",
+      "file": "demo-app/routes/tasks.py",
+      "line": 74,
+      "evidence": "Simulated demo finding matching failing test TC-007 (HTTP 200 returned for cross-user DELETE).",
+      "exploitability": "high",
+      "remediation": "Scope DELETE query with AND owner_id = current_user.id and verify with TC-007.",
+      "status": "open",
+      "req_ids": ["REQ-002"],
+      "regression_tc_id": "TC-007"
+    },
+    {
+      "id": "SEC-002",
+      "title": "Stored XSS mitigated via HTML output escaping",
+      "severity": "high",
+      "source_tool": "stride",
+      "rule_id": "stride-tampering-xss",
+      "cwe": "CWE-79",
+      "owasp": "A03:2021",
+      "file": "demo-app/views/board.html",
+      "line": 28,
+      "evidence": "User-supplied task title escaped prior to DOM rendering; covered by passing TC-008.",
+      "exploitability": "high",
+      "remediation": "Retain framework escaping and regression test TC-008.",
+      "status": "fixed",
+      "req_ids": ["REQ-003"],
+      "regression_tc_id": "TC-008"
+    },
+    {
+      "id": "SEC-003",
+      "title": "Demo rate-limiter not configured on task creation endpoint",
+      "severity": "medium",
+      "source_tool": "stride",
+      "rule_id": "stride-dos-ratelimit",
+      "cwe": "CWE-770",
+      "owasp": "API4:2023",
+      "file": "demo-app/routes/tasks.py",
+      "line": 18,
+      "evidence": "POST /api/tasks lacks per-user request throttling in demo spec.",
+      "exploitability": "medium",
+      "remediation": "Add token-bucket rate limiter before exposing beyond local demo.",
+      "status": "baseline",
+      "triage_reason": "Advisory medium item in synthetic demo app; Medium is non-blocking by default (Decision 3A).",
+      "review_by": "2027-06-01",
+      "req_ids": ["REQ-001"]
+    }
+  ]
+}

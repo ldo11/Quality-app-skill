@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   verify:
-    name: Validate, Test & Traceability Matrix
+    name: Validate, Test, Security, Perf Smoke & Matrix
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,30 +28,51 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run unit tests and emit dogfooding JUnit XML
-        run: |
-          python3 tests/test_quality.py --junit-out quality/results/unittest-junit.xml
+      - name: Setup k6 (for demo perf smoke)
+        uses: grafana/setup-k6-action@v1
 
-      - name: Validate JSON schemas are well-formed
+      - name: Run unit tests and emit dogfooding JUnit XML
+        run: python3 tests/test_quality.py --junit-out quality/results/unittest-junit.xml
+
+      - name: Validate JSON schemas and gitleaks TOML
         run: |
           python3 - <<'PY'
-          import json
+          import json, tomllib
           from pathlib import Path
           for p in sorted(Path("schemas").glob("*.json")):
               data = json.loads(p.read_text(encoding="utf-8"))
               assert data.get("$schema"), f"Missing $schema in {p}"
               print(f"OK schema: {p}")
+          tomllib.loads(Path("skills/security-code-scanning/templates/gitleaks.toml").read_text(encoding="utf-8"))
+          print("OK toml: gitleaks.toml")
           PY
 
-      - name: Validate YAML workflow and CI templates
+      - name: Validate YAML workflows and all CI templates
         run: |
           ruby -ryaml -e '
-            files = [".github/workflows/ci.yml"] + Dir.glob("skills/ci-cd-test-execution/templates/*.yml").sort
+            files = [".github/workflows/ci.yml"] +
+              Dir.glob("skills/ci-cd-test-execution/templates/*.yml").sort +
+              ["skills/security-code-scanning/templates/dependabot.yml"]
             files.each do |f|
               YAML.safe_load(File.read(f))
               puts "OK yaml: #{f}"
             end
           '
+
+      - name: Run real k6 smoke test against local loopback demo server
+        run: |
+          mkdir -p /tmp/k6-out
+          python3 examples/demo-app/server.py --host 127.0.0.1 --port 8089 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          sleep 1
+          APP_BASE_URL=http://127.0.0.1:8089 VUS=5 \
+            k6 run --summary-export /tmp/k6-out/k6-smoke-summary.json examples/performance/k6/smoke.js
+
+      - name: Run flaky CLI against demo flaky-history fixture
+        run: |
+          python3 tools/quality.py flaky examples/demo-app/quality/flaky-history \
+            --quality-dir examples/demo-app/quality --out /tmp/demo-flaky-report.json
 
       - name: Verify demo app validation, determinism, and zero CDN URLs
         run: |
@@ -72,13 +93,13 @@ jobs:
           ! grep -E "https?://|cdn\." "$TMP_DOG"
           rm -f "$TMP_DOG"
 
-      - name: Verify passing fixture gates pass and broken fixture fails clearly
+      - name: Verify v1.1 valid/broken and v1.0 passing/broken fixtures
         run: |
+          python3 tools/quality.py validate tests/fixtures/v11_valid
+          python3 tools/quality.py gates tests/fixtures/v11_valid
           python3 tools/quality.py gates tests/fixtures/passing
-          if python3 tools/quality.py validate tests/fixtures/broken; then
-            echo "ERROR: broken fixture unexpectedly passed"
-            exit 1
-          fi
+          if python3 tools/quality.py validate tests/fixtures/broken; then exit 1; fi
+          if python3 tools/quality.py validate tests/fixtures/v11_broken; then exit 1; fi
 
       - name: Verify install.py into temp destination
         run: |
@@ -94,21 +115,16 @@ jobs:
           import re
           from pathlib import Path
           root = Path(".")
-          files = [root / "README.md", root / "CONTRIBUTING.md"]
-          if (root / "README.vi.md").exists():
-              files.append(root / "README.vi.md")
+          files = [root / "README.md", root / "README.vi.md", root / "CONTRIBUTING.md"]
           files += sorted((root / "docs").glob("*.md"))
           files += sorted((root / "skills").rglob("*.md"))
           broken = []
           for f in files:
-              text = f.read_text(encoding="utf-8")
-              # Strip fenced code blocks to avoid false positives on example links
-              text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+              text = re.sub(r"```.*?```", "", f.read_text(encoding="utf-8"), flags=re.DOTALL)
               for link in re.findall(r"\[[^\]]+\]\(([^)#]+)\)", text):
                   if link.startswith(("http://", "https://", "mailto:", "#")):
                       continue
-                  target = (f.parent / link).resolve()
-                  if not target.exists():
+                  if not (f.parent / link).resolve().exists():
                       broken.append(f"{f}: {link}")
           if broken:
               raise SystemExit("Broken markdown links:\n" + "\n".join(broken))
@@ -117,24 +133,21 @@ jobs:
 
       - name: Scan for leaked secrets or hardcoded local paths
         run: |
-          if git grep -nE "(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}|/Users/|C:\\\\Users\\\\)" -- ':!.github/workflows/ci.yml' ':!docs/PLAN.md'; then
+          if git grep -nE "(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}|/Users/|C:\\\\Users\\\\)" -- ':!.github/workflows/ci.yml' ':!docs/PLAN*.md'; then
             echo "ERROR: potential secret or hardcoded local path detected"
             exit 1
           fi
           echo "OK secret/path scan clean"
 
-      - name: Upload demo traceability matrix artifact
+      - name: Upload artifacts (matrices, k6 summary, flaky report)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: demo-traceability-matrix
-          path: examples/demo-app/quality/traceability-matrix.html
-          retention-days: 30
-
-      - name: Upload dogfooding traceability matrix artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dogfooding-traceability-matrix
-          path: quality/traceability-matrix.html
+          name: quality-v11-artifacts
+          path: |
+            examples/demo-app/quality/traceability-matrix.html
+            quality/traceability-matrix.html
+            /tmp/k6-out/k6-smoke-summary.json
+            /tmp/demo-flaky-report.json
+          if-no-files-found: warn
           retention-days: 30

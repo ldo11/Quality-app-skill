@@ -121,16 +121,67 @@
       "title": "CI templates and automation examples stay syntactically valid and hygienic",
       "type": "nfr",
       "nfr_category": "maintainability",
-      "description": "GitHub Actions and Azure Pipelines YAML templates parse cleanly, reference traceability-matrix.html and quality.py gates with always(), and automation examples carry valid [REQ-###][TC-###] tags.",
+      "description": "All CI YAML templates (quality, azure, security, codeql, performance, flaky-detection) parse cleanly, enforce always() artifacts, and automation examples carry valid [REQ-###][TC-###] tags.",
       "status": "verified",
       "priority": "Must",
       "acceptance_criteria": [
-        { "given": "CI YAML templates and examples/automation/", "when": "Template and example tests run", "then": "All YAML, Python, JSON, and XML files parse cleanly with traceability tags present" }
+        { "given": "All CI templates and automation/performance examples", "when": "Template and example tests run", "then": "All YAML, TOML, JMX, Python, JSON, and XML files parse cleanly" }
       ],
       "owner": "ldo11",
-      "source": "docs/PLAN.md#b-milestones",
-      "version": 1,
+      "source": "docs/PLAN_V1_1.md#milestones",
+      "version": 2,
+      "change_log": [
+        { "version": 1, "date": "2026-12-25", "summary": "v1.0 CI templates and automation examples" },
+        { "version": 2, "date": "2026-12-25", "summary": "Added security, codeql, performance, and flaky-detection templates" }
+      ],
       "tags": ["ci-cd", "examples"]
+    },
+    {
+      "id": "REQ-009",
+      "title": "Validate security findings, enforce secret guard, and ingest redacted SARIF",
+      "type": "nfr",
+      "nfr_category": "security",
+      "description": "tools/quality.py validates security-findings.json, rejects raw secret patterns inside evidence, deduplicates SARIF 2.1.0 imports, and gates new open Critical/High findings.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "SARIF + triaged security-findings.json", "when": "validate and gates execute", "then": "Dedupes baseline items, strips secret-scanner snippets, rejects unredacted secrets (exit 1), and blocks open Critical/High (exit 2)" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN_V1_1.md#three-new-capabilities-in-v110",
+      "version": 1,
+      "tags": ["security", "sarif"]
+    },
+    {
+      "id": "REQ-010",
+      "title": "Ingest k6/JMeter performance metrics and enforce latency/regression gates",
+      "type": "nfr",
+      "nfr_category": "performance",
+      "description": "tools/quality.py validates perf-results.json, imports k6 summary JSON and JMeter JTL CSV, computes baseline p95 regression %, and enforces performance thresholds.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "perf-results.json, k6 summary JSON, and JTL CSV", "when": "validate, matrix, and gates execute", "then": "All runs render in the HTML matrix and threshold/regression breaches exit 2" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN_V1_1.md#three-new-capabilities-in-v110",
+      "version": 1,
+      "tags": ["performance", "k6", "jmeter"]
+    },
+    {
+      "id": "REQ-011",
+      "title": "Detect and rank flaky tests from repeated JUnit XML run history",
+      "type": "functional",
+      "description": "tools/quality.py flaky ingests multiple JUnit XML runs, classifies stable-pass/stable-fail/flaky, computes flip rates and failure clusters, and enriches [REQ-###][TC-###] tags.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [
+        { "given": "Repeated JUnit XML files with pass, fail, and flipping outcomes", "when": "quality.py flaky executes", "then": "Classifies deterministically and ranks flaky tests descending by flip_rate_pct" }
+      ],
+      "owner": "ldo11",
+      "source": "docs/PLAN_V1_1.md#three-new-capabilities-in-v110",
+      "version": 1,
+      "tags": ["flaky", "junit"]
     }
   ]
 }

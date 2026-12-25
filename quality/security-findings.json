@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.1",
+  "project": "Quality-app-skill (Dogfooding)",
+  "tools_run": ["manual", "stride"],
+  "findings": [
+    {
+      "id": "SEC-001",
+      "title": "XML parsing uses stdlib ElementTree without defusedxml",
+      "severity": "low",
+      "source_tool": "manual",
+      "rule_id": "python-stdlib-et",
+      "cwe": "CWE-776",
+      "owasp": "A05:2021",
+      "file": "tools/quality.py",
+      "line": 225,
+      "evidence": "ET.parse() ingests local CI JUnit XML files under zero-dependency constraint; external entities are not resolved by default in Python 3 stdlib, though recursive billion-laughs expansion is theoretically possible on untrusted XML.",
+      "exploitability": "low",
+      "remediation": "Document that quality.py ingests trusted local/CI JUnit artifacts only; never feed untrusted public XML uploads directly.",
+      "status": "accepted_risk",
+      "triage_reason": "Intentional zero-dependency Python 3 stdlib design; tool processes local/CI artifacts only, not untrusted network input.",
+      "review_by": "2027-06-30",
+      "req_ids": ["REQ-003"]
+    },
+    {
+      "id": "SEC-002",
+      "title": "Local demo HTTP server enforces loopback-only binding",
+      "severity": "info",
+      "source_tool": "stride",
+      "rule_id": "stride-spoofing-bind",
+      "cwe": "CWE-668",
+      "owasp": "A05:2021",
+      "file": "examples/demo-app/server.py",
+      "line": 53,
+      "evidence": "Refuses to bind outside 127.0.0.1/localhost and emits X-Content-Type-Options: nosniff.",
+      "exploitability": "low",
+      "remediation": "Keep loopback guard intact; never deploy demo server publicly.",
+      "status": "baseline",
+      "triage_reason": "Informational verification of intentional loopback safety boundary.",
+      "review_by": "2027-06-30"
+    }
+  ]
+}
