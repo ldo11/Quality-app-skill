@@ -141,7 +141,8 @@ class TestTemplatesAndExamples(unittest.TestCase):
         for yf in yaml_files:
             content = yf.read_text(encoding="utf-8")
             self.assertIn("traceability-matrix.html", content, f"Missing matrix artifact in {yf}")
-            self.assertRegex(content, r"quality\.py.*gates", msg=f"Missing gates step in {yf}")
+            self.assertIn("quality.py", content, f"Missing quality.py reference in {yf}")
+            self.assertRegex(content, r'(?:quality\.py|RESOLVED_SCRIPT|outputs\.script).*?\bgates\b', msg=f"Missing gates step in {yf}")
             self.assertIn("always()", content, f"Missing always() condition in {yf}")
             if ruby:
                 proc = subprocess.run(
