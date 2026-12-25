@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import py_compile
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -127,6 +130,42 @@ class TestInstallCLI(unittest.TestCase):
 
             force_res = run_cli(INSTALL_PY, "--dest", str(dest), "--force")
             self.assertEqual(force_res.returncode, 0, msg=force_res.stdout + force_res.stderr)
+
+
+class TestTemplatesAndExamples(unittest.TestCase):
+    def test_ci_yaml_templates_parse_and_reference_matrix_and_gates(self) -> None:
+        templates_dir = SKILLS_DIR / "ci-cd-test-execution" / "templates"
+        yaml_files = sorted(templates_dir.glob("*.yml"))
+        self.assertEqual(len(yaml_files), 2)
+        ruby = shutil.which("ruby")
+        for yf in yaml_files:
+            content = yf.read_text(encoding="utf-8")
+            self.assertIn("traceability-matrix.html", content, f"Missing matrix artifact in {yf}")
+            self.assertRegex(content, r"quality\.py.*gates", msg=f"Missing gates step in {yf}")
+            self.assertIn("always()", content, f"Missing always() condition in {yf}")
+            if ruby:
+                proc = subprocess.run(
+                    [ruby, "-ryaml", "-e", "YAML.safe_load(File.read(ARGV[0]))", str(yf)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, msg=f"Invalid YAML {yf}: {proc.stderr}")
+
+    def test_automation_examples_valid_and_tagged(self) -> None:
+        auto_dir = ROOT / "examples" / "automation"
+        for py_file in (auto_dir / "pytest" / "conftest.py", auto_dir / "pytest" / "test_taskboard.py"):
+            py_compile.compile(str(py_file), doraise=True)
+        pytest_src = (auto_dir / "pytest" / "test_taskboard.py").read_text(encoding="utf-8")
+        self.assertIn('@pytest.mark.trace("REQ-001", "TC-001")', pytest_src)
+
+        pw_src = (auto_dir / "playwright" / "taskboard.spec.ts").read_text(encoding="utf-8")
+        self.assertRegex(pw_src, r"\[REQ-\d{3,}\]\[TC-\d{3,}\]")
+        json.loads((auto_dir / "playwright" / "package.json").read_text(encoding="utf-8"))
+
+        java_src = (auto_dir / "junit" / "TaskBoardTest.java").read_text(encoding="utf-8")
+        self.assertRegex(java_src, r"\[REQ-\d{3,}\]\[TC-\d{3,}\]")
+        ET.parse(auto_dir / "junit" / "pom.xml")
 
 
 if __name__ == "__main__":

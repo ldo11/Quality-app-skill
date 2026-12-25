@@ -1,0 +1,14 @@
+{
+  "name": "quality-app-playwright-example",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Reference Playwright TypeScript example with [REQ-###][TC-###] traceability tags and JUnit XML output.",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.0.0"
+  }
+}
