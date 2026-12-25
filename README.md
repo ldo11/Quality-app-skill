@@ -89,7 +89,7 @@ APP_BASE_URL=http://127.0.0.1:8089 VUS=5 k6 run examples/performance/k6/smoke.js
 python3 tools/quality.py matrix examples/demo-app/quality --out /tmp/demo-matrix.html
 diff -u examples/demo-app/quality/traceability-matrix.html /tmp/demo-matrix.html
 
-# 5. Run the dogfooded unit test suite (24 tests)
+# 5. Run the dogfooded unit test suite (27 tests)
 python3 -m unittest discover -s tests -v
 ```
 

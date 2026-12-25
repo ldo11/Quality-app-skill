@@ -484,7 +484,10 @@ class TestMatrixAndGates(unittest.TestCase):
         demo_payload = json.loads(demo_res.stdout)
         self.assertFalse(demo_payload["ok"])
         failed_gates = {c["gate"] for c in demo_payload["checks"] if not c["passed"]}
-        self.assertTrue({"max_failed_tests", "max_blocked_tests", "fail_on_stale_tests", "require_all_must_verified"} <= failed_gates)
+        self.assertTrue(
+            {"max_failed_tests", "max_blocked_tests", "fail_on_stale_tests", "require_all_must_verified", "max_new_high_security"}
+            <= failed_gates
+        )
 
 
 class TestInstallCLI(unittest.TestCase):
@@ -523,11 +526,17 @@ class TestTemplatesAndExamples(unittest.TestCase):
         ruby = shutil.which("ruby")
         for yf in yaml_files:
             content = yf.read_text(encoding="utf-8")
-            if yf.name in {"github-actions-quality.yml", "azure-pipelines-quality.yml"}:
+            if yf.name in {"github-actions-quality.yml", "azure-pipelines-quality.yml", "security.yml", "performance.yml"}:
                 self.assertIn("traceability-matrix.html", content, f"Missing matrix artifact in {yf}")
                 self.assertIn("quality.py", content, f"Missing quality.py reference in {yf}")
                 self.assertRegex(content, r"(?:quality\.py|RESOLVED_SCRIPT|outputs\.script).*?\bgates\b", msg=f"Missing gates step in {yf}")
                 self.assertIn("always()", content, f"Missing always() condition in {yf}")
+            if yf.name == "flaky-detection.yml":
+                self.assertIn("traceability-matrix.html", content, f"Missing matrix artifact in {yf}")
+                self.assertNotIn("run-0$i.xml", content, f"Lexicographical sort bug in {yf}")
+                self.assertIn("%02d", content)
+            if yf.name == "performance.yml":
+                self.assertNotIn("examples/demo-app/quality", content, f"Hardcoded demo path in reusable template {yf}")
             if ruby:
                 proc = subprocess.run(
                     [ruby, "-ryaml", "-e", "YAML.safe_load(File.read(ARGV[0]))", str(yf)],
@@ -658,16 +667,178 @@ class TestV11Capabilities(unittest.TestCase):
     def test_v11_templates_and_demo_server_valid(self) -> None:
         py_compile.compile(str(ROOT / "examples" / "demo-app" / "server.py"), doraise=True)
         tomllib.loads((SKILLS_DIR / "security-code-scanning" / "templates" / "gitleaks.toml").read_text(encoding="utf-8"))
-        ET.parse(ROOT / "examples" / "performance" / "jmeter" / "taskboard-smoke.jmx")
+        jmx_path = ROOT / "examples" / "performance" / "jmeter" / "taskboard-smoke.jmx"
+        ET.parse(jmx_path)
+        jmx_text = jmx_path.read_text(encoding="utf-8")
+        self.assertIn("__groovy(Math.max", jmx_text)
+        self.assertIn("/api/tasks?limit=20", jmx_text)
         dep_yml = SKILLS_DIR / "security-code-scanning" / "templates" / "dependabot.yml"
         ruby = shutil.which("ruby")
         if ruby:
             p = subprocess.run([ruby, "-ryaml", "-e", "YAML.safe_load(File.read(ARGV[0]))", str(dep_yml)], capture_output=True, text=True, check=False)
             self.assertEqual(p.returncode, 0, msg=p.stderr)
-        smoke_js = (ROOT / "examples" / "performance" / "k6" / "smoke.js").read_text(encoding="utf-8")
-        self.assertIn("MAX_VUS", smoke_js)
-        self.assertIn("abortOnFail", smoke_js)
-        self.assertIn("ALLOW_AUTHORIZED_TARGET", smoke_js)
+        for k6_name in ("smoke.js", "load.js"):
+            k6_src = (ROOT / "examples" / "performance" / "k6" / k6_name).read_text(encoding="utf-8")
+            self.assertIn("MAX_VUS", k6_src)
+            self.assertIn("MAX_DURATION_S", k6_src)
+            self.assertIn("abortOnFail", k6_src)
+            self.assertIn("ALLOW_AUTHORIZED_TARGET", k6_src)
+
+    def test_default_security_gates_enforced_when_omitted_from_v10_gates_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            shutil.copy(FIXTURES_DIR / "passing" / "requirements.json", qdir / "requirements.json")
+            shutil.copy(FIXTURES_DIR / "passing" / "test-cases.json", qdir / "test-cases.json")
+            shutil.copy(FIXTURES_DIR / "passing" / "quality-gates.json", qdir / "quality-gates.json")
+            shutil.copytree(FIXTURES_DIR / "passing" / "results", qdir / "results")
+            (qdir / "security-findings.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.1",
+                        "project": "DefaultSecGate",
+                        "findings": [
+                            {
+                                "id": "SEC-001",
+                                "title": "Open high finding with v1.0 gates file",
+                                "severity": "high",
+                                "source_tool": "manual",
+                                "cwe": "CWE-79",
+                                "owasp": "A03:2021",
+                                "file": "app.py",
+                                "evidence": "Unescaped HTML interpolation.",
+                                "exploitability": "high",
+                                "remediation": "Escape HTML output.",
+                                "status": "open",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            gres = run_cli(QUALITY_PY, "gates", str(qdir), "--format", "json")
+            self.assertEqual(gres.returncode, 2, msg=gres.stdout + gres.stderr)
+            failed = {c["gate"] for c in json.loads(gres.stdout)["checks"] if not c["passed"]}
+            self.assertIn("max_new_high_security", failed)
+
+    def test_sarif_secret_redacts_title_and_snippet_and_sorts_by_severity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            shutil.copy(FIXTURES_DIR / "passing" / "requirements.json", qdir / "requirements.json")
+            shutil.copy(FIXTURES_DIR / "passing" / "test-cases.json", qdir / "test-cases.json")
+            shutil.copytree(FIXTURES_DIR / "passing" / "results", qdir / "results")
+            fake_tok = "ghp_" + ("B" * 24)
+            # 1. Semgrep (not in SECRET_TOOLS) emitting a secret in message + snippet without CWE tag
+            (qdir / "results" / "semgrep-secret.sarif").write_text(
+                json.dumps(
+                    {
+                        "version": "2.1.0",
+                        "runs": [
+                            {
+                                "tool": {"driver": {"name": "Semgrep", "rules": [{"id": "generic.token.leak"}]}},
+                                "results": [
+                                    {
+                                        "ruleId": "generic.token.leak",
+                                        "level": "error",
+                                        "message": {"text": f"Detected token {fake_tok} in config"},
+                                        "locations": [
+                                            {
+                                                "physicalLocation": {
+                                                    "artifactLocation": {"uri": "config.py"},
+                                                    "region": {"startLine": 7, "snippet": {"text": f"TOKEN='{fake_tok}'"}},
+                                                }
+                                            }
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (qdir / "security-findings.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.1",
+                        "project": "SortAndRedact",
+                        "findings": [
+                            {
+                                "id": "SEC-001",
+                                "title": "Info item",
+                                "severity": "info",
+                                "source_tool": "manual",
+                                "cwe": "CWE-16",
+                                "owasp": "A05:2021",
+                                "file": "a.py",
+                                "evidence": "Informational note.",
+                                "exploitability": "low",
+                                "remediation": "No fix required.",
+                                "status": "baseline",
+                                "triage_reason": "Informational baseline note.",
+                            },
+                            {
+                                "id": "SEC-002",
+                                "title": "Medium item",
+                                "severity": "medium",
+                                "source_tool": "manual",
+                                "cwe": "CWE-770",
+                                "owasp": "A04:2021",
+                                "file": "b.py",
+                                "evidence": "Missing rate limit.",
+                                "exploitability": "medium",
+                                "remediation": "Add rate limiting.",
+                                "status": "baseline",
+                                "triage_reason": "Scheduled for next sprint.",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            analysis = qmod._load_and_analyze(qdir)
+            self.assertTrue(analysis["ok"], msg=str(analysis["errors"]))
+            severities = [f["severity"] for f in analysis["security_findings"]]
+            self.assertEqual(severities, ["high", "medium", "info"])
+            sarif_item = analysis["security_findings"][0]
+            self.assertEqual(sarif_item["cwe"], "CWE-UNMAPPED")
+            self.assertNotIn(fake_tok, sarif_item["title"])
+            self.assertNotIn(fake_tok, sarif_item["evidence"])
+            html_out = qmod.render_matrix_html(analysis)
+            self.assertNotIn(fake_tok, html_out)
+
+            # 2. Secret pasted into title (not evidence) must also trigger validate failure
+            sec_doc = json.loads((qdir / "security-findings.json").read_text(encoding="utf-8"))
+            sec_doc["findings"][0]["title"] = f"Leaked {fake_tok} in title"
+            (qdir / "security-findings.json").write_text(json.dumps(sec_doc), encoding="utf-8")
+            vres = run_cli(QUALITY_PY, "validate", str(qdir))
+            self.assertEqual(vres.returncode, 1)
+            self.assertIn("unredacted secret pattern in 'title'", vres.stdout)
+
+    def test_flaky_aggregates_intra_run_duplicates_per_xml_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hdir = Path(tmp)
+            # Parameterized test with 1 passing row and 1 deterministically failing row in every run
+            for idx in (1, 2, 3):
+                (hdir / f"run-0{idx}.xml").write_text(
+                    """<?xml version="1.0"?>
+<testsuite name="param-suite">
+  <testcase classname="auth" name="[REQ-001][TC-001] param_login" time="0.01" />
+  <testcase classname="auth" name="[REQ-001][TC-001] param_login" time="0.02">
+    <failure message="Deterministic bug on row 2" />
+  </testcase>
+</testsuite>""",
+                    encoding="utf-8",
+                )
+            report = qmod.analyze_flaky_history(hdir)
+            self.assertTrue(report["ok"])
+            self.assertEqual(report["runs_analyzed"], 3)
+            self.assertEqual(report["summary"]["flaky_count"], 0)
+            self.assertEqual(report["summary"]["stable_fail_count"], 1)
+            item = report["tests"][0]
+            self.assertEqual(item["verdict"], "stable-fail")
+            self.assertEqual(item["runs"], 3)
+            self.assertEqual(item["flips"], 0)
+            self.assertEqual(item["flip_rate_pct"], 0.0)
 
 
 class _JUnitResult(unittest.TextTestResult):

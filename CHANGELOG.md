@@ -4,6 +4,21 @@ All notable changes to `Quality-app-skill` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-25
+
+### Fixed
+- **`tools/quality.py` default security gates (`evaluate_gates`)**: fixed dead nested condition that skipped `max_new_critical_security` and `max_new_high_security` when `quality-gates.json` omitted those keys (e.g., v1.0 gate configs); both now enforce default `0` whenever security findings exist.
+- **SARIF & JSON secret-redaction hardening (`_parse_sarif_file`, `_load_and_analyze`)**:
+  - Redacted SARIF `title` and `rule_id` in addition to `evidence` whenever `message.text`, `region.snippet.text`, or rule metadata triggers secret detection (preventing non-`gitleaks` SARIF rules such as Semgrep `p/secrets` from leaking raw secrets into finding titles or HTML matrices).
+  - Extended `validate` secret-pattern guard across `title`, `evidence`, `remediation`, `triage_reason`, and `rule_id`.
+  - Replaced synthetic `"CWE-000"` / `"A00:2021"` fallbacks on unmapped SARIF rules with `"CWE-UNMAPPED"` / `"OWASP-UNMAPPED"` and ordered security matrix rows by true severity rank (`critical` → `high` → `medium` → `low` → `info`).
+- **Flaky history intra-run aggregation (`analyze_flaky_history`)**: aggregated duplicate `classname::name` rows within each JUnit XML run file by worst-case status before computing cross-run transitions, preventing parameterized multi-row tests with a deterministic failure row from being misclassified as `flaky`, and propagated malformed `flaky-history/*.xml` errors into `validate`.
+- **Reusable CI templates (`security.yml`, `performance.yml`, `flaky-detection.yml`)**:
+  - `security.yml`: guarded optional `.gitleaks.toml`, removed `|| true` masking on Semgrep, and added a fan-in `security-gate` job that ingests SARIF artifacts, uploads `traceability-matrix.html` with `if: always()`, and enforces `quality.py gates`.
+  - `performance.yml`: replaced hardcoded `examples/demo-app` paths with reusable `quality/` variables + `quality.py` path resolution, removed `|| true` masking, and added `quality.py gates` enforcement.
+  - `flaky-detection.yml`: fixed `run-%02d.xml` zero-padding so 10-run histories sort chronologically, added `tools/quality.py` fallback resolution, and added `traceability-matrix.html` regeneration/upload + gate check.
+- **Load-test cap parity (`examples/performance/`)**: added explicit `MAX_DURATION_S` guards to `k6/{smoke,load}.js` and `__groovy` `MAX_VUS=10` / `MAX_DURATION_S=60` caps plus `/api/tasks?limit=20` coverage to `jmeter/taskboard-smoke.jmx`.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added
