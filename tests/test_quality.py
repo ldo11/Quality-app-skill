@@ -420,6 +420,29 @@ class TestEdgeCases(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("deprecated requirement 'REQ-001'", res.stdout)
 
+    def test_invalid_utf8_and_req_tag_mismatch_reported_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            (qdir / "requirements.json").write_bytes(b"\xff\xfeinvalid-utf8")
+            (qdir / "test-cases.json").write_text('{"schema_version":"1.0","test_cases":[]}', encoding="utf-8")
+            res = run_cli(QUALITY_PY, "validate", str(qdir))
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("unable to read UTF-8 file", res.stdout)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp)
+            rdir = qdir / "results"
+            rdir.mkdir()
+            shutil.copy(FIXTURES_DIR / "valid" / "requirements.json", qdir / "requirements.json")
+            shutil.copy(FIXTURES_DIR / "valid" / "test-cases.json", qdir / "test-cases.json")
+            (rdir / "mismatch.xml").write_text(
+                '<testsuite name="m"><testcase classname="c" name="[REQ-002][TC-001] wrong req tag" time="0.01" /></testsuite>',
+                encoding="utf-8",
+            )
+            res = run_cli(QUALITY_PY, "validate", str(qdir))
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("tagged REQ-002", res.stdout)
+
 
 class TestMatrixAndGates(unittest.TestCase):
     @trace("REQ-004", "TC-008")

@@ -92,6 +92,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Download all shard JUnit XML results
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           pattern: junit-results-shard-*

@@ -151,8 +151,8 @@ def validate_json_schema(
 def load_json_file(path: Path) -> tuple[Any | None, str | None]:
     try:
         raw = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return None, f"{path}: unable to read file ({exc})"
+    except (OSError, UnicodeDecodeError) as exc:
+        return None, f"{path}: unable to read UTF-8 file ({exc})"
     try:
         return json.loads(raw), None
     except json.JSONDecodeError as exc:
@@ -215,7 +215,7 @@ def ingest_results(results_dir: Path) -> tuple[list[dict[str, Any]], list[str]]:
         if fpath.suffix.lower() == ".xml":
             try:
                 tree = ET.parse(fpath)
-            except (ET.ParseError, OSError) as exc:
+            except (ET.ParseError, OSError, UnicodeDecodeError) as exc:
                 errors.append(f"results/{rel}: malformed JUnit XML ({exc})")
                 continue
             for tc_elem, suite_reqs in _iter_junit_testcases(tree.getroot(), set()):

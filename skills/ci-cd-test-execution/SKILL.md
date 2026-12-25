@@ -73,7 +73,7 @@ Ready-to-adapt templates:
 permissions: write-all
 steps:
   - run: echo "Testing PR ${{ github.event.pull_request.title }}"
-  - run: npm test -- --api-key=sk-live-example
+  - run: npm test -- --api-key=<HARDCODED_TOKEN_REDACTED>
   - uses: actions/upload-artifact@v4
     with:
       name: report

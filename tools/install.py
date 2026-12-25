@@ -114,6 +114,8 @@ def install_into(
             shutil.copytree(root / folder, f_dst, ignore=_ignore)
 
     print(f"Installed {len(selected)} skill(s) into {dest}")
+    if "quality-app" not in selected:
+        print("Note: 'quality-app' was not selected, so scripts/quality.py and schemas/ were not bundled.")
     return 0
 
 

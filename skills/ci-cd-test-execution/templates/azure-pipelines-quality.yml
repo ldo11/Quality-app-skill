@@ -92,6 +92,7 @@ stages:
               versionSpec: "$(PYTHON_VERSION)"
 
           - task: DownloadPipelineArtifact@2
+            continueOnError: true
             inputs:
               buildType: current
               patterns: "junit-results-shard-*/*"
