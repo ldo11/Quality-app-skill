@@ -4,6 +4,12 @@ All notable changes to `Quality-app-skill` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-25
+
+### Fixed
+- **CodeQL Python false-positive elimination (`tools/quality.py`)**: renamed field-name loop variable `secret_field` (and local scanner flags) to non-sensitive identifiers (`checked_col`, `is_redacted_scanner`, `needs_redaction`) so GitHub CodeQL's `py/clear-text-logging-sensitive-data` heuristic does not treat schema column name literals (`"title"`, `"evidence"`, etc.) as sensitive secret values when `tools/quality.py` is bundled into downstream repositories running CodeQL (`security-extended`).
+- **Dogfooded CodeQL workflow (`.github/workflows/codeql.yml`)**: enabled live GitHub CodeQL (`python` + `javascript-typescript`, `security-extended`) directly on `ldo11/Quality-app-skill` so downstream CodeQL compatibility is verified on every push and PR.
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed

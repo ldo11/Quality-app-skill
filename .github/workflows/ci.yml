@@ -50,7 +50,7 @@ jobs:
       - name: Validate YAML workflows and all CI templates
         run: |
           ruby -ryaml -e '
-            files = [".github/workflows/ci.yml"] +
+            files = Dir.glob(".github/workflows/*.yml").sort +
               Dir.glob("skills/ci-cd-test-execution/templates/*.yml").sort +
               ["skills/security-code-scanning/templates/dependabot.yml"]
             files.each do |f|
