@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.1",
+  "project": "V1.1 Broken Fixture",
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Sample requirement for broken v1.1 fixture",
+      "type": "nfr",
+      "nfr_category": "security",
+      "description": "Used to verify v1.1 validation and gate failures.",
+      "status": "approved",
+      "priority": "Must",
+      "acceptance_criteria": [{ "given": "Invalid finding", "when": "Validated", "then": "Fails clearly" }],
+      "owner": "qa",
+      "source": "tests",
+      "version": 1
+    }
+  ]
+}

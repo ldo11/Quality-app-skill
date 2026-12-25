@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="v11-valid" tests="2" failures="0" errors="0" skipped="0" time="0.30">
+  <testcase classname="sec" name="[REQ-001][TC-001] Reject unauthenticated GET /api/tasks" time="0.10" />
+  <testcase classname="perf" name="[REQ-002][TC-002] Smoke load meets budget" time="0.20" />
+</testsuite>

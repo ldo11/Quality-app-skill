@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.1",
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "Sample TC for broken v1.1 fixture",
+      "req_ids": ["REQ-001"],
+      "req_versions": { "REQ-001": 1 },
+      "level": "integration",
+      "test_type": "security",
+      "technique": "error-guessing",
+      "risk_priority": "P0",
+      "automation_status": "automated",
+      "steps": ["Run check"],
+      "expected_result": "Passes"
+    }
+  ]
+}

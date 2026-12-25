@@ -1,0 +1,33 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Semgrep",
+          "rules": [
+            {
+              "id": "demo-header-rule",
+              "properties": { "tags": ["CWE-16", "owasp-a05"], "security-severity": "5.0" }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "demo-header-rule",
+          "level": "warning",
+          "message": { "text": "Dev helper omits HSTS header (already triaged in baseline)." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "dev/helper.py" },
+                "region": { "startLine": 10 }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

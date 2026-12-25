@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.1",
+  "project": "V1.1 Valid Fixture",
+  "tools_run": ["semgrep", "manual"],
+  "findings": [
+    {
+      "id": "SEC-001",
+      "title": "Missing explicit auth check on archived route",
+      "severity": "high",
+      "source_tool": "manual",
+      "rule_id": "auth-check",
+      "cwe": "CWE-862",
+      "owasp": "A01:2021",
+      "file": "app/routes.py",
+      "line": 42,
+      "evidence": "Route handler lacked auth decorator; patched and covered by TC-001.",
+      "exploitability": "high",
+      "remediation": "Attach require_auth middleware and add negative 401 test.",
+      "status": "fixed",
+      "req_ids": ["REQ-001"],
+      "regression_tc_id": "TC-001"
+    },
+    {
+      "id": "SEC-002",
+      "title": "Legacy header warning in dev-only helper",
+      "severity": "medium",
+      "source_tool": "semgrep",
+      "rule_id": "demo-header-rule",
+      "cwe": "CWE-16",
+      "owasp": "A05:2021",
+      "file": "dev/helper.py",
+      "line": 10,
+      "evidence": "Dev helper omits strict HSTS header.",
+      "exploitability": "low",
+      "remediation": "Enable HSTS behind TLS proxy in production.",
+      "status": "baseline",
+      "triage_reason": "Dev-only helper not mounted in production; scheduled for Q1 cleanup",
+      "review_by": "2027-03-01"
+    }
+  ]
+}

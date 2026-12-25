@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.1",
+  "project": "V1.1 Broken Fixture",
+  "runs": [
+    {
+      "id": "PERF-001",
+      "scenario": "Regressed endpoint",
+      "test_type": "smoke",
+      "tool": "k6",
+      "environment": "ci-ephemeral",
+      "vus": 5,
+      "duration_s": 10,
+      "metrics": { "requests_total": 100, "rps": 10.0, "p95_ms": 950.0, "error_rate_pct": 8.0 },
+      "thresholds": { "max_p95_ms": 300, "max_error_rate_pct": 1.0 },
+      "baseline": { "p95_ms": 200.0 }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="run-3" tests="4">
+  <testcase classname="suite.auth" name="[REQ-001][TC-001] stable_pass_login" time="0.11" />
+  <testcase classname="suite.orders" name="[REQ-002][TC-002] flaky_checkout_toast" time="1.30">
+    <failure message="Timeout waiting for toast after 5012ms" />
+  </testcase>
+  <testcase classname="suite.search" name="[REQ-003][TC-003] mildly_flaky_search" time="0.50">
+    <failure message="HTTP 503 upstream busy" />
+  </testcase>
+  <testcase classname="suite.export" name="[REQ-004][TC-004] always_failing_pdf" time="0.31">
+    <failure message="PDF font missing" />
+  </testcase>
+</testsuite>

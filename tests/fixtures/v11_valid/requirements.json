@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.1",
+  "project": "V1.1 Valid Fixture",
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Enforce auth and input sanitization",
+      "type": "nfr",
+      "nfr_category": "security",
+      "description": "Protected endpoints reject unauthenticated calls and neutralize injection.",
+      "status": "verified",
+      "priority": "Must",
+      "acceptance_criteria": [{ "given": "No auth token", "when": "GET /api/tasks", "then": "Returns HTTP 401" }],
+      "owner": "security-lead",
+      "source": "docs/security.md",
+      "version": 1
+    },
+    {
+      "id": "REQ-002",
+      "title": "Meet 300 ms p95 latency budget",
+      "type": "nfr",
+      "nfr_category": "performance",
+      "description": "GET /api/tasks responds at p95 <= 300 ms under smoke load.",
+      "status": "verified",
+      "priority": "Should",
+      "acceptance_criteria": [{ "given": "5 VUs running smoke", "when": "Measured for 10s", "then": "p95 <= 300 ms and error rate < 1%" }],
+      "owner": "platform-team",
+      "source": "docs/perf.md",
+      "version": 1
+    }
+  ]
+}

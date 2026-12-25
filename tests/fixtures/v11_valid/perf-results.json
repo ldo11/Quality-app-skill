@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.1",
+  "project": "V1.1 Valid Fixture",
+  "runs": [
+    {
+      "id": "PERF-001",
+      "scenario": "Task API smoke",
+      "test_type": "smoke",
+      "tool": "k6",
+      "environment": "ci-ephemeral",
+      "vus": 5,
+      "duration_s": 10,
+      "req_ids": ["REQ-002"],
+      "tc_ids": ["TC-002"],
+      "metrics": { "requests_total": 200, "rps": 20.0, "p95_ms": 110.5, "p99_ms": 180.0, "error_rate_pct": 0.0 },
+      "thresholds": { "max_p95_ms": 300, "max_error_rate_pct": 1.0 },
+      "baseline": { "p95_ms": 100.0 }
+    }
+  ]
+}

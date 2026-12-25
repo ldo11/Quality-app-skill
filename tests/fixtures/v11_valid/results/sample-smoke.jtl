@@ -1,0 +1,6 @@
+timeStamp,elapsed,label,responseCode,success
+1700000000000,40,Health,200,true
+1700000000100,55,Health,200,true
+1700000000200,80,Tasks,200,true
+1700000000300,120,Tasks,200,true
+1700000000400,65,Tasks,200,true

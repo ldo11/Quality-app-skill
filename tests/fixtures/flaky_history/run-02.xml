@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="run-2" tests="4">
+  <testcase classname="suite.auth" name="[REQ-001][TC-001] stable_pass_login" time="0.10" />
+  <testcase classname="suite.orders" name="[REQ-002][TC-002] flaky_checkout_toast" time="0.90" />
+  <testcase classname="suite.search" name="[REQ-003][TC-003] mildly_flaky_search" time="0.42" />
+  <testcase classname="suite.export" name="[REQ-004][TC-004] always_failing_pdf" time="0.28">
+    <failure message="PDF font missing" />
+  </testcase>
+</testsuite>

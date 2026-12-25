@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.1",
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "Reject unauthenticated GET /api/tasks",
+      "req_ids": ["REQ-001"],
+      "req_versions": { "REQ-001": 1 },
+      "level": "integration",
+      "test_type": "security",
+      "technique": "decision-table",
+      "risk_priority": "P0",
+      "automation_status": "automated",
+      "steps": ["GET /api/tasks without token"],
+      "expected_result": "HTTP 401"
+    },
+    {
+      "id": "TC-002",
+      "title": "Smoke load GET /api/tasks meets latency budget",
+      "req_ids": ["REQ-002"],
+      "req_versions": { "REQ-002": 1 },
+      "level": "system",
+      "test_type": "performance",
+      "technique": "boundary-value-analysis",
+      "risk_priority": "P1",
+      "automation_status": "automated",
+      "steps": ["Run 5 VU smoke for 10s"],
+      "expected_result": "p95 <= 300 ms and error rate <= 1%"
+    }
+  ]
+}
